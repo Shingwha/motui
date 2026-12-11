@@ -2,15 +2,22 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from collections.abc import Iterable
+from typing import TYPE_CHECKING, Protocol
 
 from ..core import Pos, Rect, Style, visible_width
 from .surface import Cell, Line, Segment, Surface, fuse
 
 if TYPE_CHECKING:
-    from ..scene import LayoutBox, LayoutTree
+    from ..scene import LayoutBox, LayoutTree, PaintTarget, Scene
 
-__all__ = ["Canvas", "Painter", "Renderer"]
+__all__ = ["Canvas", "OverlayPainter", "Painter", "Renderer"]
+
+
+class OverlayPainter(Protocol):
+    """Structural overlay painter consumed by the renderer."""
+
+    def paint(self, canvas: PaintTarget, scene: Scene) -> None: ...
 
 
 class Canvas:
@@ -22,9 +29,7 @@ class Canvas:
         self.width = width
         self.height = height
         self.clip_rect = clip or Rect(width=width, height=height)
-        self._rows: list[list[Cell]] = [
-            [Cell() for _ in range(width)] for _ in range(height)
-        ]
+        self._rows: list[list[Cell]] = [[Cell() for _ in range(width)] for _ in range(height)]
 
     def clip(self, rect: Rect) -> Canvas:
         """Return a view with a narrower clip and the same buffer."""
@@ -68,9 +73,7 @@ class Canvas:
             for cell in row:
                 if not cell.char:
                     continue
-                segments.append(
-                    Segment(cell.char, cell.style, link=cell.link, action=cell.action)
-                )
+                segments.append(Segment(cell.char, cell.style, link=cell.link, action=cell.action))
             lines.append(Line(fuse(segments)))
         return Surface.of(lines, self.width, pad=False)
 
@@ -78,9 +81,22 @@ class Canvas:
 class Renderer:
     """Paints a retained layout tree into a canvas."""
 
-    def render(self, tree: LayoutTree, width: int, height: int) -> Surface:
+    def render(
+        self,
+        tree: LayoutTree,
+        width: int,
+        height: int,
+        *,
+        overlays: Iterable[OverlayPainter] = (),
+        scene: Scene | None = None,
+    ) -> Surface:
         canvas = Canvas(width, height)
         self._paint(tree.root, canvas)
+        if overlays:
+            if scene is None:
+                raise ValueError("overlay rendering requires a scene")
+            for overlay in overlays:
+                overlay.paint(canvas, scene)
         return canvas.surface()
 
     def _paint(self, box: LayoutBox, canvas: Canvas) -> None:

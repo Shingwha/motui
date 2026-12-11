@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from ..core import (
     Constraints,
     HorizontalAlign,
@@ -19,7 +21,7 @@ __all__ = ["Align", "Column", "Grid", "Padding", "Row", "Spacer", "Stack"]
 class Row:
     """Place children horizontally with a fixed gap."""
 
-    def __init__(self, children: list[Component], *, gap: int = 1) -> None:
+    def __init__(self, children: Sequence[Component], *, gap: int = 1) -> None:
         self.children = list(children)
         self.gap = max(0, gap)
         self.node = Node()
@@ -65,7 +67,7 @@ class Row:
 class Column:
     """Place children vertically with a fixed gap."""
 
-    def __init__(self, children: list[Component], *, gap: int = 0) -> None:
+    def __init__(self, children: Sequence[Component], *, gap: int = 0) -> None:
         self.children = list(children)
         self.gap = max(0, gap)
         self.node = Node()
@@ -170,7 +172,7 @@ class Spacer:
 class Stack:
     """Overlay children bottom to top."""
 
-    def __init__(self, children: list[Component]) -> None:
+    def __init__(self, children: Sequence[Component]) -> None:
         self.children = list(children)
         self.node = Node()
 
@@ -263,7 +265,7 @@ class Align:
 class Grid:
     """Arrange children in a fixed number of columns."""
 
-    def __init__(self, children: list[Component], *, columns: int = 2, gap: int = 1) -> None:
+    def __init__(self, children: Sequence[Component], *, columns: int = 2, gap: int = 1) -> None:
         if columns <= 0:
             raise ValueError("grid columns must be positive")
         self.children = list(children)

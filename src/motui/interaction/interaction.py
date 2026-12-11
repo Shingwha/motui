@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from typing import Protocol
 
 from ..core import Event, KeyEvent, MouseEvent, Pos
-from ..scene import Component, Hit
+from ..scene import Component, Hit, PaintTarget, Scene
 
 __all__ = [
     "Command",
@@ -59,7 +59,7 @@ class CommandRegistry:
             for chord in command.keybindings:
                 context.bind(chord, command.id)
 
-    def __iter__(self):
+    def __iter__(self) -> Iterator[Command]:
         return iter(self._commands.values())
 
 
@@ -172,6 +172,8 @@ class Overlay(Protocol):
 
     def handle_event(self, event: Event) -> bool: ...
 
+    def paint(self, canvas: PaintTarget, scene: Scene) -> None: ...
+
 
 class OverlayStack:
     """Topmost-first overlay dispatch."""
@@ -188,6 +190,10 @@ class OverlayStack:
         except ValueError:
             return False
         return True
+
+    def opened(self) -> tuple[Overlay, ...]:
+        """Return open overlays in bottom-to-top paint order."""
+        return tuple(overlay for overlay in self._overlays if overlay.is_open)
 
     def dispatch(self, event: Event) -> bool:
         for overlay in reversed(self._overlays):

@@ -162,7 +162,13 @@ class Application:
         width = width if width is not None else (self.terminal.width if self.terminal else 80)
         height = height if height is not None else (self.terminal.height if self.terminal else 24)
         tree = self.scene.layout(Rect(width=width, height=height))
-        surface = self.renderer.render(tree, width, height)
+        surface = self.renderer.render(
+            tree,
+            width,
+            height,
+            overlays=self.overlays.opened(),
+            scene=self.scene,
+        )
         changed = self.painter.paint(surface)
         if self.terminal is not None:
             for row, line in changed:
