@@ -79,11 +79,16 @@ select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
 "src/motui/kernel/theme.py" = ["RUF009"]  # frozen Style tokens are values, not factories
 "src/motui/kernel/cell.py" = ["RUF009"]
 "src/motui/kernel/glyphs.py" = ["RUF009"]
+"src/motui/core/text.py" = ["E501"]  # generated Unicode mark ranges
+"src/motui/core/theme.py" = ["RUF009"]  # frozen Style tokens are values, not factories
+"src/motui/core/glyphs.py" = ["RUF009"]
 "src/motui/kernel/selection.py" = ["B008"]  # public default Style(reverse=True)
 "tools/framebench.py" = ["E402", "F401"]  # sys.path bootstrap and the probe import
 
 [tool.pyright]
 include = [
+    "src/motui/core",
+    "src/motui/state",
     "src/motui/kernel",
     "src/motui/pixel",
     "src/motui/testing",
@@ -96,6 +101,8 @@ ignore = ["tools/framebench.py"]
 # strict, and W2/W3 tighten the migrated modules as they rewrite them.
 typeCheckingMode = "basic"
 strict = [
+    "src/motui/core",
+    "src/motui/state",
     "src/motui/kernel/geom.py",
     "src/motui/pixel",
     "src/motui/testing",
@@ -157,3 +164,47 @@ name = "terminal may not import widgets, app or pixel"
 type = "forbidden"
 source_modules = ["motui.terminal"]
 forbidden_modules = ["motui.widgets", "motui.app", "motui.pixel"]
+
+[[tool.importlinter.contracts]]
+name = "core has no I/O"
+type = "forbidden"
+source_modules = ["motui.core"]
+forbidden_modules = [
+    "os",
+    "sys",
+    "io",
+    "ctypes",
+    "termios",
+    "tty",
+    "select",
+    "asyncio",
+]
+
+[[tool.importlinter.contracts]]
+name = "core is a leaf"
+type = "forbidden"
+source_modules = ["motui.core"]
+forbidden_modules = [
+    "motui.state",
+    "motui.scene",
+    "motui.render",
+    "motui.widgets",
+    "motui.interaction",
+    "motui.runtime",
+    "motui.terminal",
+    "motui.testing",
+]
+
+[[tool.importlinter.contracts]]
+name = "state depends only on core"
+type = "forbidden"
+source_modules = ["motui.state"]
+forbidden_modules = [
+    "motui.scene",
+    "motui.render",
+    "motui.widgets",
+    "motui.interaction",
+    "motui.runtime",
+    "motui.terminal",
+    "motui.testing",
+]

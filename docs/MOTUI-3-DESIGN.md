@@ -173,7 +173,7 @@ No namespace re-exports a name owned by another namespace. The root is a curated
 | Geometry | `Pos`, `Size`, `Rect`, `Insets`, `Axis` |
 | Text | `Span`, `WrapMode`, width and grapheme utilities |
 | Style | `Color`, `ColorMode`, `Style`, `Theme`, `StyleRole`, `Glyphs` |
-| Rows | `Cell`, `Segment`, `Line`, `Surface` |
+| Rows | `Cell`, `Segment`, `Line` |
 | Layout | `Constraints`, `Measurement`, `LayoutPolicy` |
 | Events | `Event`, `KeyEvent`, `MouseEvent`, `PasteEvent`, `ResizeEvent`, `FocusEvent` |
 | Results | `ComponentEvent` and typed event payloads |
