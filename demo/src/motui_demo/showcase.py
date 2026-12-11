@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import random
 from collections.abc import Callable, Sequence
+from typing import Protocol, runtime_checkable
 
 from motui.components import ButtonSpec, Dialog, Text, ToastStack
 from motui.core import (
@@ -60,6 +61,11 @@ _SCENE_KEYS = (
     "c",
     *"123456789",
 )
+
+
+@runtime_checkable
+class _IndexedScene(Protocol):
+    index: int
 
 
 class _DemoKeyContext(KeyContext):
@@ -173,6 +179,8 @@ class Showcase(Component):
         self._previous: str | None = None
         self._previous_phase: int | None = None
         self._child_name = scene
+        self._menu_index: int | None = None
+        self._scenes: dict[str, Component] = {}
         self._app: Application | None = None
         self._scope: FocusScope | None = None
         self._attached = False
@@ -181,6 +189,7 @@ class Showcase(Component):
         self._help_overlay = _FieldManual(self)
         self.keys = _DemoKeyContext()
         self._child: Component = self._build()
+        self._enter_child()
         self._sync_child_phase()
         self.scene.subscribe(self._scene_changed)
         self.theme.subscribe(self._theme_changed)
@@ -194,6 +203,10 @@ class Showcase(Component):
             lambda _value: self.node.mark_dirty(measure=False, arrange=False, paint=True)
         )
         self._bind_keys()
+
+    @property
+    def seed(self) -> int | None:
+        return self._seed
 
     @property
     def spec(self) -> SceneSpec:
@@ -250,7 +263,25 @@ class Showcase(Component):
         return tuple(iter_focus_targets(self._child))
 
     def _build(self) -> Component:
-        return self.spec.factory(self.theme.get(), self)
+        name = self.scene.get()
+        child = self._scenes.get(name)
+        if child is None:
+            child = self.spec.factory(self.theme.get(), self)
+            self._scenes[name] = child
+        return child
+
+    def _enter_child(self) -> None:
+        enter = getattr(self._child, "enter", None)
+        if callable(enter):
+            enter()
+
+    def _restore_scene_checkpoint(self) -> None:
+        if (
+            self.scene.get() == "menu"
+            and self._menu_index is not None
+            and isinstance(self._child, _IndexedScene)
+        ):
+            self._child.index = self._menu_index
 
     def _sync_child_phase(self) -> None:
         tick = getattr(self._child, "tick", None)
@@ -259,12 +290,16 @@ class Showcase(Component):
 
     def _rebuild(self) -> None:
         self._child = self._build()
+        self._enter_child()
+        self._restore_scene_checkpoint()
         self._sync_child_phase()
         self._refresh_focus()
         self.node.mark_dirty()
 
     def _scene_changed(self, _value: str) -> None:
         previous = self._child_name
+        if previous == "menu" and isinstance(self._child, _IndexedScene):
+            self._menu_index = self._child.index
         current = self.scene.get()
         if previous != current and self.motion:
             self._previous = previous
@@ -278,7 +313,12 @@ class Showcase(Component):
         self._rebuild()
 
     def _theme_changed(self, _value: Theme) -> None:
+        if self.scene.get() == "menu" and isinstance(self._child, _IndexedScene):
+            self._menu_index = self._child.index
+        self._scenes.clear()
         self._child = self._build()
+        self._enter_child()
+        self._restore_scene_checkpoint()
         self.toasts.theme = self.theme.get()
         self.phase = START_PHASE
         self._previous = None
@@ -292,7 +332,8 @@ class Showcase(Component):
         return target is not None and isinstance(target, Editable)
 
     def _scene_key(self, key: str) -> bool:
-        if self._editor_has_focus():
+        hotkeys = getattr(self._child, "editor_hotkeys", ())
+        if self._editor_has_focus() and key not in hotkeys:
             return False
         hook = getattr(self._child, "on_key", None)
         return bool(hook(KeyEvent(key))) if callable(hook) else False
@@ -331,6 +372,7 @@ class Showcase(Component):
         self._app = app
         self._scope = FocusScope(self.focus_targets)
         app.focus.push(self._scope)
+        _ = self._scope.focused
         app.overlays.add(self.toasts)
         app.overlays.add(self._help_overlay)
         app.keys.push(self.keys)
@@ -345,6 +387,7 @@ class Showcase(Component):
         if self._scope not in scopes:
             self._scope = FocusScope(targets)
             app.focus.push(self._scope)
+            _ = self._scope.focused
             return
         index = scopes.index(self._scope)
         above = scopes[index + 1 :]
@@ -353,6 +396,7 @@ class Showcase(Component):
         app.focus.remove(self._scope)
         self._scope = FocusScope(targets)
         app.focus.push(self._scope)
+        _ = self._scope.focused
         for scope in above:
             app.focus.push(scope)
 
@@ -368,12 +412,17 @@ class Showcase(Component):
             self.seek(phase)
 
     def seek(self, phase: int) -> None:
-        if phase < self.phase:
+        reset = phase < self.phase
+        if reset:
             self.phase = START_PHASE
             self._previous = None
             self._previous_phase = None
+            self._enter_child()
+            self._restore_scene_checkpoint()
         self.phase = phase
         self._sync_child_phase()
+        if reset:
+            self._refresh_focus()
         self.node.mark_dirty()
 
     def set_theme(self, index: int) -> None:
@@ -399,11 +448,17 @@ class Showcase(Component):
         self.status_note = note
         self.node.mark_dirty(measure=False, arrange=False, paint=True)
 
+    def refresh_focus(self) -> None:
+        self._refresh_focus()
+
     def toast(self, message: str, *, level: str = "info") -> None:
         if self._app is None:
             self.set_status(message)
             return
         self.toasts.add(message, level=level)
+
+    def clear_toasts(self) -> None:
+        self.toasts.close()
 
     def show_dialog(
         self,

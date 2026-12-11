@@ -27,12 +27,21 @@ def test_scenes_render_bounded_deterministic_frames() -> None:
         "themes",
         "gallery",
     )
-    for name in SCENES:
-        text = scene_text(name, width=80, height=24)
-        assert text.strip(), name
-        assert len(text.splitlines()) <= 24, name
-        assert all(visible_width(line) <= 80 for line in text.splitlines()), name
-        assert text == scene_text(name, width=80, height=24), name
+    for width, height in ((100, 30), (80, 24), (120, 40)):
+        for name in SCENES:
+            text = scene_text(name, width=width, height=height)
+            assert text.strip(), (name, width, height)
+            assert len(text.splitlines()) <= height, (name, width, height)
+            assert all(visible_width(line) <= width for line in text.splitlines()), (
+                name,
+                width,
+                height,
+            )
+            assert text == scene_text(name, width=width, height=height), (
+                name,
+                width,
+                height,
+            )
 
 
 def test_showcase_switches_scenes_and_themes() -> None:
@@ -99,6 +108,144 @@ def test_interactive_demo_dispatches_keys_through_the_application() -> None:
     assert showcase.scene.get() == "components"
     assert showcase.theme.get() != before
     assert app.session.stopped is True
+
+
+def test_menu_launches_tiles_and_keeps_the_home_selection() -> None:
+    showcase = Showcase("menu")
+    app = Application(showcase)
+    showcase.attach(app)
+    app.render_surface(100, 30)
+    app.dispatch(KeyEvent("down"))
+    assert showcase.children[0].index == 1
+    app.dispatch(KeyEvent("3"))
+    assert showcase.scene.get() == "motion"
+    showcase.switch("menu")
+    assert showcase.children[0].index == 2
+
+
+def test_components_focus_editor_and_sort_probes() -> None:
+    showcase = Showcase("components")
+    app = Application(showcase)
+    showcase.attach(app)
+    app.render_surface(100, 30)
+    targets = showcase.focus_targets
+    assert len(targets) >= 5
+    assert app.focus.focused is targets[0]
+    app.dispatch(KeyEvent("tab"))
+    assert app.focus.focused is targets[1]
+    app.dispatch(KeyEvent("q"))
+    app.dispatch(KeyEvent("2"))
+    assert targets[1].text.get() == "DSN-07q2"
+    assert not app.session.stopped
+    scene = showcase.children[0]
+    scene._tabs.select(1)
+    app.dispatch(KeyEvent("s"))
+    assert scene._table.model.sort_column == 0
+    app.dispatch(KeyEvent("s"))
+    assert scene._table.model.sort_column == 1
+    app.dispatch(KeyEvent("s"))
+    assert scene._table.model.sort_column == 2
+    app.dispatch(KeyEvent("s"))
+    assert scene._table.model.sort_column is None
+
+
+def test_layout_drills_refresh_focus_and_scroll() -> None:
+    showcase = Showcase("layout")
+    app = Application(showcase)
+    showcase.attach(app)
+    app.render_surface(100, 30)
+    app.dispatch(KeyEvent("3"))
+    app.render_surface(100, 30)
+    assert any(type(target).__name__ == "ScrollView" for target in showcase.focus_targets)
+    assert any(type(target).__name__ == "TextArea" for target in showcase.focus_targets)
+    app.dispatch(KeyEvent("right"))
+    assert showcase.children[0].code_scroll.x_offset.get() == 4
+    app.dispatch(KeyEvent("4"))
+    app.render_surface(100, 30)
+    app.dispatch(KeyEvent("right"))
+    assert showcase.children[0].wide_scroll.x_offset.get() == 4
+    app.dispatch(KeyEvent("enter"))
+    assert showcase.children[0].drill == 0
+    assert showcase.children[0].split == 12
+
+
+def test_dashboard_pause_interfere_recover_and_relay() -> None:
+    showcase = Showcase("dashboard")
+    app = Application(showcase)
+    showcase.attach(app)
+    app.render_surface(100, 30)
+    scene = showcase.children[0]
+    assert len(scene.samples) == 48
+    app.dispatch(KeyEvent("space"))
+    assert scene.paused is True
+    paused_at = scene.time
+    for _ in range(20):
+        showcase.tick()
+    assert scene.time == paused_at
+    app.dispatch(KeyEvent("n"))
+    assert scene.stage == "MANUAL INTERFERENCE"
+    app.dispatch(KeyEvent("r"))
+    assert scene.stage == "RECOVERING UPLINK"
+    app.dispatch(KeyEvent("2"))
+    assert scene.channel == 1
+    resumed_at = scene.time
+    app.dispatch(KeyEvent("space"))
+    showcase.tick()
+    assert scene.time == resumed_at + 1
+
+
+def test_gallery_focus_and_partial_reset() -> None:
+    assert "('Tree'" not in scene_text("gallery", width=80, height=24)
+    showcase = Showcase("gallery")
+    app = Application(showcase)
+    showcase.attach(app)
+    app.render_surface(100, 30)
+    scene = showcase.children[0]
+    targets = showcase.focus_targets
+    assert len(targets) == 4
+    app.focus.focus(targets[2])
+    app.dispatch(KeyEvent("right"))
+    assert scene._slider_value.get() == 8.0
+    app.focus.focus(targets[3])
+    app.dispatch(KeyEvent("q"))
+    assert scene._input_text.get() == "type hereq"
+    scene._tree.model.toggle("app")
+    showcase.switch("gallery")
+    assert scene._input_text.get() == "type here"
+    assert scene._slider_value.get() == 8.0
+    assert "app" not in scene._expanded.get()
+
+
+def test_themes_use_real_controls_and_compare() -> None:
+    showcase = Showcase("themes")
+    app = Application(showcase)
+    showcase.attach(app)
+    app.render_surface(100, 30)
+    scene = showcase.children[0]
+    targets = showcase.focus_targets
+    assert len(targets) == 5
+    assert [type(target).__name__ for target in targets] == [
+        "Input",
+        "Checkbox",
+        "RadioGroup",
+        "Slider",
+        "Button",
+    ]
+    app.dispatch(KeyEvent("q"))
+    assert scene.input.text.get() == "DSN-07q"
+    app.focus.focus(targets[4])
+    app.dispatch(KeyEvent("tab"))
+    assert showcase.theme_index == 1
+    scene = showcase.children[0]
+    app.dispatch(KeyEvent("c"))
+    assert scene.compare is True
+    assert showcase.focus_targets == ()
+    app.dispatch(KeyEvent("4"))
+    assert showcase.theme_index == 3
+    scene = showcase.children[0]
+    assert scene.compare is False
+    app.dispatch(KeyEvent("c"))
+    assert scene.compare is True
 
 
 def test_help_calm_and_status_are_explicit_state() -> None:
