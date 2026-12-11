@@ -35,6 +35,7 @@ class ColumnSpec[T]:
     width: int | None = None
     align: str = "left"
     sort_key: Callable[[T], Any] | None = None
+    accessor: Callable[[T], object] | None = None
 
 
 class TableModel[T]:
@@ -252,7 +253,8 @@ class TableView[T]:
                 break
             cells: list[str] = []
             for spec, width in zip(self.columns, widths, strict=True):
-                cells.append(self._fit(str(values[index]), width, spec.align))
+                value = spec.accessor(values[index]) if spec.accessor is not None else values[index]
+                cells.append(self._fit(str(value), width, spec.align))
             line = "│" + "│".join(cells) + "│"
             row_style = self.theme.text.base
             row_id = self.model.id_at(index)

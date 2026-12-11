@@ -160,8 +160,10 @@ The default id is `row.id` when present, otherwise `str(row)`. Duplicate ids
 raise `ValueError`. Sorting preserves selection by id. `ColumnSpec.sort_key` is
 a typed callback; rendered text is never the sorting key.
 
-`TableView` virtualizes visible rows and paints a complete four-sided outer
-border by default. `Table` is a convenience component over the model and view.
+`ColumnSpec.accessor` extracts the displayed value from a row; without it the
+row itself is stringified. `TableView` virtualizes visible rows and paints a
+complete four-sided outer border by default. `Table` is a convenience component
+over the model and view.
 
 ### TreeModel
 

@@ -134,8 +134,8 @@ rows = [("probe-1", "locked"), ("probe-2", "idle")]
 table = TableView(
     TableModel(rows, id_key=lambda row: row[0]),
     [
-        ColumnSpec("name", width=12, sort_key=lambda row: row[0]),
-        ColumnSpec("state", width=10),
+        ColumnSpec("name", width=12, sort_key=lambda row: row[0], accessor=lambda row: row[0]),
+        ColumnSpec("state", width=10, accessor=lambda row: row[1]),
     ],
 )
 

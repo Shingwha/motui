@@ -38,7 +38,7 @@ motui.components	Checkbox	class	(label: 'str', state: 'State[bool] | None' = Non
 motui.components	CheckboxGroup	class	(options: 'Sequence[str | Option]', state: 'State[int] | None' = None, *, marked: 'State[frozenset[int]] | None' = None, max_rows: 'int | None' = 8, on_change: 'Callable[[list[object]], None] | None' = None, theme: 'Theme | None' = None) -> 'None'
 motui.components	Collapsible	class	(body: 'Component', *, title: 'str' = '', state: 'State[bool] | None' = None, on_change: 'Callable[[bool], None] | None' = None, theme: 'Theme | None' = None) -> 'None'
 motui.components	Column	class	(children: 'Sequence[Component]', *, gap: 'int' = 0) -> 'None'
-motui.components	ColumnSpec	class	(title: 'str', width: 'int | None' = None, align: 'str' = 'left', sort_key: 'Callable[[T], Any] | None' = None) -> None
+motui.components	ColumnSpec	class	(title: 'str', width: 'int | None' = None, align: 'str' = 'left', sort_key: 'Callable[[T], Any] | None' = None, accessor: 'Callable[[T], object] | None' = None) -> None
 motui.components	ComboBox	class	(options: 'Sequence[str | Option]', state: 'State[int] | None' = None, *, on_change: 'Callable[[object], None] | None' = None, max_rows: 'int' = 6, theme: 'Theme | None' = None) -> 'None'
 motui.components	CommandPalette	class	(commands: 'CommandRegistry', *, on_close: 'Callable[[], None] | None' = None, theme: 'Theme | None' = None) -> 'None'
 motui.components	ContextMenu	class	(options: 'Sequence[str | Option]', state: 'State[int] | None' = None, *, max_rows: 'int | None' = 8, on_change: 'Callable[[object], None] | None' = None, theme: 'Theme | None' = None) -> 'None'

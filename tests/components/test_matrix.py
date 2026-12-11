@@ -18,6 +18,7 @@ from motui.components import (
     Split,
     StatusLine,
     TableModel,
+    TableView,
     TextArea,
     ToastStack,
     Tooltip,
@@ -36,7 +37,7 @@ def test_option_requires_an_explicit_value_and_has_a_label_shortcut() -> None:
 
 def test_table_selection_and_marks_follow_stable_row_ids() -> None:
     model = TableModel([("a", 1), ("b", 2)], id_key=lambda row: row[0])
-    columns = [ColumnSpec("name", sort_key=lambda row: row[0])]
+    columns = [ColumnSpec("name", sort_key=lambda row: row[0], accessor=lambda row: row[0])]
     assert model.selected.get() == "a"
     assert model.sort_by(0, columns, reverse=True) is True
     assert model.selected.get() == "a"
@@ -44,6 +45,10 @@ def test_table_selection_and_marks_follow_stable_row_ids() -> None:
     model.selected.set("b")
     model.marked.set(frozenset({"a"}))
     assert model.row_at(model.index_of("b")) == ("b", 2)
+    view = TableView(model, columns)
+    surface = Renderer().render(Scene(view).layout(Rect(width=20, height=4)), 20, 4)
+    assert "b" in surface.rows[2].text
+    assert "('b'," not in surface.rows[2].text
 
 
 def test_scroll_model_clamps_to_extent_and_viewport() -> None:

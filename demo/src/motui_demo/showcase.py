@@ -134,7 +134,10 @@ class Showcase(Component):
         rows = [("alpha", "ok"), ("beta", "warn"), ("gamma", "idle")]
         table = TableView(
             TableModel(rows),
-            [ColumnSpec("name", width=10), ColumnSpec("state", width=8)],
+            [
+                ColumnSpec("name", width=10, accessor=lambda row: row[0]),
+                ColumnSpec("state", width=8, accessor=lambda row: row[1]),
+            ],
             max_rows=None,
             theme=theme,
         )
@@ -160,9 +163,9 @@ class Showcase(Component):
         table = TableView(
             TableModel(rows),
             [
-                ColumnSpec("relay", width=12),
-                ColumnSpec("ms", width=6),
-                ColumnSpec("state", width=8),
+                ColumnSpec("relay", width=12, accessor=lambda row: row[0]),
+                ColumnSpec("ms", width=6, accessor=lambda row: row[1]),
+                ColumnSpec("state", width=8, accessor=lambda row: row[2]),
             ],
             max_rows=None,
             theme=theme,
@@ -219,7 +222,10 @@ class Showcase(Component):
         )
         table = TableView(
             TableModel([("Tree", "fold"), ("Table", "grid"), ("Slider", "value")]),
-            [ColumnSpec("widget", width=10), ColumnSpec("role", width=8)],
+            [
+                ColumnSpec("widget", width=10, accessor=lambda row: row[0]),
+                ColumnSpec("role", width=8, accessor=lambda row: row[1]),
+            ],
             max_rows=None,
             theme=theme,
         )

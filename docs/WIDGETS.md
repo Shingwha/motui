@@ -80,7 +80,7 @@ to the content extent. Containers never restyle their children.
 | `Table` | `Table(rows, columns=None, *, headers=None, max_rows=20, on_activate=None, theme=None)` | convenience table with a four-sided border |
 | `TableView` | `TableView(model, columns, *, max_rows=20, on_activate=None, theme=None)` | virtualized table over `TableModel` |
 | `TableModel` | `TableModel(rows, *, id_key=None, selected=None, marked=None)` | rows, stable ids, selection, marks, sorting |
-| `ColumnSpec` | `ColumnSpec(title, width=None, align="left", sort_key=None)` | typed column definition |
+| `ColumnSpec` | `ColumnSpec(title, width=None, align="left", sort_key=None, accessor=None)` | typed column definition and value accessor |
 | `Tree` | `Tree(nodes, *, expanded=None, selected=None, max_rows=20, on_activate=None, theme=None)` | convenience tree view |
 | `TreeView` | `TreeView(model, *, max_rows=20, on_activate=None, theme=None)` | virtualized tree over `TreeModel` |
 | `TreeModel` | `TreeModel(nodes, *, expanded=None, selected=None)` | nodes, expanded ids, selected id, visible flattening |
