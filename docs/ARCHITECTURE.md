@@ -469,7 +469,7 @@ exact gates.
 - `headless_app` exercises the real application pipeline without a TTY.
 - `ScriptedEvents` replays input without sleeping.
 - `Emulator` rebuilds the cell grid from painter bytes.
-- Six Signal Lab semantic goldens pin visible output.
+- Nine Signal Lab semantic goldens pin visible output.
 - `tools/api.py` pins exported names and selected method signatures.
 - `tools/growth.py` proves defaulted value fields remain additive.
 - Core and demo wheels are built and installed into a temporary environment for

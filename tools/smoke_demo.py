@@ -28,7 +28,36 @@ def main() -> int:
             ["uv", "pip", "install", "--python", str(python), str(motui), str(demo)],
             check=True,
         )
-        subprocess.run([str(python), "-m", "motui_demo", "--list"], check=True)
+        listed = subprocess.run(
+            [str(python), "-m", "motui_demo", "--list"],
+            check=True,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+        ).stdout
+        names = [line.split()[0] for line in listed.splitlines() if line.strip()]
+        for name in names:
+            frame = subprocess.run(
+                [
+                    str(python),
+                    "-m",
+                    "motui_demo",
+                    "--headless",
+                    "--scene",
+                    name,
+                    "--width",
+                    "80",
+                    "--height",
+                    "24",
+                ],
+                check=True,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+            ).stdout
+            if not frame.strip():
+                raise SystemExit(f"empty installed demo frame: {name}")
+        print(f"smoke: {len(names)} installed demo scenes rendered")
     return 0
 
 

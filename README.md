@@ -251,8 +251,8 @@ overlay, replay, and render-hash workloads. The design budgets are:
 
 ## Demo
 
-The external Signal Lab contains six scenes: `menu`, `components`, `layout`,
-`dashboard`, `themes`, and `gallery`.
+The external Signal Lab contains nine scenes: `splash`, `menu`, `components`,
+`layout`, `motion`, `dashboard`, `terminal`, `themes`, and `gallery`.
 
 ```bash
 uv run --project demo python -m motui_demo --list

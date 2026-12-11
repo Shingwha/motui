@@ -85,22 +85,53 @@ def _bar_canvas(theme: Theme) -> DrawingCanvas:
     return canvas
 
 
-def _ladder_row(name: str, theme: Theme) -> Row:
-    canvas = DrawingCanvas(width=10, height=1, plot_marker=name, theme=theme)
-    canvas.plot(_STAIR, style=theme.content.accent)
-    return Row(
-        [
-            Text(f"{name:<8}", style=theme.text.muted, theme=theme, wrap=WrapMode.CLIP),
-            canvas,
-            Text(
-                f" {seat(GLYPHS.notice_success)} ok",
-                style=theme.text.faint,
-                theme=theme,
-                wrap=WrapMode.CLIP,
-            ),
-        ],
-        tracks=(TrackSpec("fixed", 8), TrackSpec("fixed", 10), TrackSpec("flex", 1)),
-    )
+def _ladder_canvas(theme: Theme) -> DrawingCanvas:
+    canvas = DrawingCanvas(width=48, height=4, theme=theme)
+    for row, name in enumerate(("cell", "half", "braille")):
+        canvas.text(0, row, f"{name:<8}", theme.text.muted)
+        marker = DrawingCanvas(width=10, height=1, plot_marker=name, theme=theme)
+        marker.plot(_STAIR, style=theme.content.accent)
+        canvas.blit(marker, 8, row)
+        canvas.text(20, row, f" {seat(GLYPHS.notice_success)} ok", theme.text.faint)
+    canvas.text(0, 3, "octant  —  not probed (core: half/braille)", theme.text.faint)
+    return canvas
+
+
+class _SessionBody:
+    """Five label/value rows without a nested row/column measurement tree."""
+
+    def __init__(self, theme: Theme) -> None:
+        self.theme = theme
+        self.labels = ("size", "probe", "sync", "route", "budget")
+        self.values: tuple[str, ...] = ("", "", "", "", "")
+        self.node = Node()
+
+    def measure(self, constraints: Constraints) -> Measurement:
+        return Measurement(
+            width=constraints.max_width,
+            height=0 if constraints.max_height is None else min(5, constraints.max_height),
+        ).constrain(constraints)
+
+    def arrange(self, rect: Rect, constraints: Constraints) -> LayoutBox:
+        return LayoutBox(self, rect, rect, rect, version=self.node.version)
+
+    def paint(self, box: LayoutBox, canvas: PaintTarget) -> None:
+        for row, (label, value) in enumerate(zip(self.labels, self.values, strict=True)):
+            if row >= box.rect.height:
+                break
+            canvas.write(
+                Pos(x=box.rect.x, y=box.rect.y + row),
+                f"{label:<8}",
+                self.theme.text.muted,
+            )
+            canvas.write(
+                Pos(x=box.rect.x + 8, y=box.rect.y + row),
+                value,
+                self.theme.text.base,
+            )
+
+    def hit_test(self, box: LayoutBox, pos: Pos) -> Hit | None:
+        return None
 
 
 class TerminalScene(Component):
@@ -118,25 +149,9 @@ class TerminalScene(Component):
         self._width = 100
         self._height = 30
         self._feed: tuple[str, ...] = ()
-        labels = ("size", "probe", "sync", "route", "budget")
-        self._session_values = tuple(State("") for _label in labels)
-        session_rows = [
-            Row(
-                [
-                    Text(
-                        f"{label:<8}",
-                        style=theme.text.muted,
-                        theme=theme,
-                        wrap=WrapMode.CLIP,
-                    ),
-                    Text(value, theme=theme, wrap=WrapMode.CLIP),
-                ],
-                tracks=(TrackSpec("fixed", 8), TrackSpec("flex", 1)),
-            )
-            for label, value in zip(labels, self._session_values, strict=True)
-        ]
+        self._session_body = _SessionBody(theme)
         self._feed_text = State("")
-        self._session_panel = Panel(Column(session_rows), title="session", theme=theme)
+        self._session_panel = Panel(self._session_body, title="session", theme=theme)
         self._feed_panel = Panel(
             Text(self._feed_text, style=theme.text.faint, theme=theme, wrap=WrapMode.CLIP),
             title="events · live",
@@ -144,19 +159,7 @@ class TerminalScene(Component):
         )
         self._bars_panel = Panel(_bar_canvas(theme), title="color by capability", theme=theme)
         self._ladder_panel = Panel(
-            Column(
-                [
-                    _ladder_row("cell", theme),
-                    _ladder_row("half", theme),
-                    _ladder_row("braille", theme),
-                    Text(
-                        "octant  —  not probed (core: half/braille)",
-                        style=theme.text.faint,
-                        theme=theme,
-                        wrap=WrapMode.CLIP,
-                    ),
-                ]
-            ),
+            _ladder_canvas(theme),
             title="marker ladder",
             theme=theme,
         )
@@ -204,8 +207,8 @@ class TerminalScene(Component):
             "key → event → widget → diff → cells",
             f"{1000 / TICK_HZ:.1f} ms/frame · unchanged rows write zero",
         )
-        for state, value in zip(self._session_values, values, strict=True):
-            state.set(value)
+        self._session_body.values = values
+        self._session_body.node.mark_dirty(paint=True)
 
     def _refresh_feed(self) -> None:
         lines = [f"enable {_MOUSE_ENABLE}"]

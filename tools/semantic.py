@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "demo" / "src"))
 
+from motui_demo.registry import SPEC_BY_NAME  # noqa: E402
 from motui_demo.showcase import SCENES, Showcase  # noqa: E402
 
 from motui.render import Cell  # noqa: E402
@@ -34,10 +35,16 @@ def frame(
     phase: int | None = None,
 ) -> Emulator:
     screen = HeadlessScreen(width, height)
+    spec = SPEC_BY_NAME[name]
+    showcase = Showcase(
+        name,
+        phase=spec.preview_phase if phase is None else phase,
+    )
     app = Application(
-        Showcase(name, phase=phase or 0),
+        showcase,
         terminal=TerminalOptions(screen=screen, sync=False),
     )
+    showcase.attach(app)
     app.render_now(width, height)
     emulator = Emulator(width, height)
     emulator.feed(screen.output)
