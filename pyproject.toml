@@ -94,6 +94,7 @@ include = [
     "src/motui/interaction",
     "src/motui/runtime",
     "src/motui/components",
+    "src/motui/content",
     "src/motui/testing",
     "demo/src/motui_demo",
     "tools",
@@ -188,6 +189,12 @@ source_modules = ["motui.components"]
 forbidden_modules = ["motui.runtime", "motui.testing"]
 
 [[tool.importlinter.contracts]]
+name = "content stays below the runtime boundary"
+type = "forbidden"
+source_modules = ["motui.content"]
+forbidden_modules = ["motui.interaction", "motui.runtime", "motui.testing"]
+
+[[tool.importlinter.contracts]]
 name = "production never imports testing"
 type = "forbidden"
 source_modules = [
@@ -196,6 +203,7 @@ source_modules = [
     "motui.scene",
     "motui.render",
     "motui.components",
+    "motui.content",
     "motui.interaction",
     "motui.runtime",
 ]

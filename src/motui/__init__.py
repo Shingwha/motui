@@ -3,7 +3,8 @@
 The root package is a curated facade for everyday applications. Complete APIs
 live in their owning namespaces: :mod:`motui.core`, :mod:`motui.state`,
 :mod:`motui.scene`, :mod:`motui.render`, :mod:`motui.components`,
-:mod:`motui.interaction`, :mod:`motui.runtime`, and :mod:`motui.testing`.
+:mod:`motui.content`, :mod:`motui.interaction`, :mod:`motui.runtime`, and
+:mod:`motui.testing`.
 """
 
 from importlib.metadata import PackageNotFoundError, version
@@ -15,26 +16,29 @@ except PackageNotFoundError:  # pragma: no cover - a pure source checkout
 
 from .components import (
     Button,
-    Checkbox,
+    Collapsible,
     Column,
     CommandPalette,
     Dialog,
     Field,
+    Flow,
     Form,
     Input,
     List,
+    Notice,
     Option,
     Panel,
-    Radio,
+    RichText,
     Row,
     ScrollView,
     Select,
-    Stack,
-    TableView,
+    Split,
+    StatusLine,
+    Table,
     Tabs,
     Text,
-    Toggle,
-    TreeView,
+    TextArea,
+    Tree,
 )
 from .core import ComponentEvent, Constraints, Glyphs, Style, Theme
 from .interaction import Command
@@ -44,7 +48,7 @@ from .scene import Component
 __all__ = [
     "Application",
     "Button",
-    "Checkbox",
+    "Collapsible",
     "Column",
     "Command",
     "CommandPalette",
@@ -53,22 +57,25 @@ __all__ = [
     "Constraints",
     "Dialog",
     "Field",
+    "Flow",
     "Form",
     "Glyphs",
     "Input",
     "List",
+    "Notice",
     "Option",
     "Panel",
-    "Radio",
+    "RichText",
     "Row",
     "ScrollView",
     "Select",
-    "Stack",
+    "Split",
+    "StatusLine",
     "Style",
-    "TableView",
+    "Table",
     "Tabs",
     "Text",
+    "TextArea",
     "Theme",
-    "Toggle",
-    "TreeView",
+    "Tree",
 ]

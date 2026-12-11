@@ -59,6 +59,11 @@ def _cells_only(text: str) -> str:
     return _CONTROL_RE.sub("", text)
 
 
+def sanitize_text(text: str) -> str:
+    """Internal render-layer content gate used by mutable canvases."""
+    return _cells_only(text)
+
+
 @dataclass(frozen=True, slots=True)
 class Cell:
     """One display cell: a character, a style and the inline payloads.

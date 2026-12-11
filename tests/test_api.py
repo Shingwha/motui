@@ -17,6 +17,7 @@ FACADES = (
     "motui.scene",
     "motui.render",
     "motui.components",
+    "motui.content",
     "motui.interaction",
     "motui.runtime",
     "motui.testing",

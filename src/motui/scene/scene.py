@@ -38,7 +38,15 @@ class DirtyFlags:
 class PaintTarget(Protocol):
     """Narrow clipped drawing interface used by components."""
 
-    def write(self, pos: Pos, text: str, style: Style | None = None) -> None: ...
+    def write(
+        self,
+        pos: Pos,
+        text: str,
+        style: Style | None = None,
+        *,
+        link: str | None = None,
+        action: str | None = None,
+    ) -> None: ...
 
     def fill(self, rect: Rect, style: Style | None = None) -> None: ...
 

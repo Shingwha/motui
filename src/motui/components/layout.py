@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from ..core import (
+    Axis,
     Constraints,
     HorizontalAlign,
     Insets,
@@ -99,6 +100,92 @@ class Column:
             )
             y += child_rect.height + self.gap
         return LayoutBox(self, rect, rect, rect, tuple(boxes), self.node.version)
+
+    def paint(self, box: LayoutBox, canvas: PaintTarget) -> None:
+        for child in box.children:
+            child.node.paint(child, canvas)
+
+    def hit_test(self, box: LayoutBox, pos: Pos) -> Hit | None:
+        for child in reversed(box.children):
+            if child.rect.contains(pos):
+                return child.node.hit_test(child, pos)
+        return None
+
+
+class Flow(Column):
+    """Vertical document flow with natural child heights."""
+
+
+class Split:
+    """Two children divided along one axis with explicit weights."""
+
+    def __init__(
+        self,
+        first: Component,
+        second: Component,
+        *,
+        axis: Axis = Axis.X,
+        weights: tuple[float, float] = (1.0, 1.0),
+        gap: int = 0,
+    ) -> None:
+        if len(weights) != 2 or sum(weights) <= 0 or any(weight < 0 for weight in weights):
+            raise ValueError("split needs two non-negative weights with a positive sum")
+        self.first = first
+        self.second = second
+        self.axis = axis
+        self.weights = weights
+        self.gap = max(0, gap)
+        self.node = Node()
+
+    def measure(self, constraints: Constraints) -> Measurement:
+        first = self.first.measure(Constraints(max_width=constraints.max_width))
+        second = self.second.measure(Constraints(max_width=constraints.max_width))
+        if self.axis is Axis.X:
+            width = first.width + second.width + self.gap
+            height = max(first.height, second.height)
+        else:
+            width = max(first.width, second.width)
+            height = first.height + second.height + self.gap
+        return Measurement(
+            width=min(width, constraints.max_width),
+            height=min(height, constraints.max_height or height),
+        )
+
+    def arrange(self, rect: Rect, constraints: Constraints) -> LayoutBox:
+        if self.gap:
+            if self.axis is Axis.X:
+                first_width = max(0, (rect.width - self.gap) // 2)
+                first_rect = Rect(
+                    x=rect.x, y=rect.y, width=first_width, height=rect.height
+                )
+                second_rect = Rect(
+                    x=first_rect.right + self.gap,
+                    y=rect.y,
+                    width=max(0, rect.width - first_width - self.gap),
+                    height=rect.height,
+                )
+            else:
+                first_height = max(0, (rect.height - self.gap) // 2)
+                first_rect = Rect(
+                    x=rect.x, y=rect.y, width=rect.width, height=first_height
+                )
+                second_rect = Rect(
+                    x=rect.x,
+                    y=first_rect.bottom + self.gap,
+                    width=rect.width,
+                    height=max(0, rect.height - first_height - self.gap),
+                )
+        else:
+            first_rect, second_rect = rect.split(self.axis, self.weights)
+        first = self.first.arrange(
+            first_rect,
+            Constraints(max_width=first_rect.width, max_height=first_rect.height),
+        )
+        second = self.second.arrange(
+            second_rect,
+            Constraints(max_width=second_rect.width, max_height=second_rect.height),
+        )
+        return LayoutBox(self, rect, rect, rect, (first, second), self.node.version)
 
     def paint(self, box: LayoutBox, canvas: PaintTarget) -> None:
         for child in box.children:

@@ -17,7 +17,7 @@ from ..core import (
 from ..scene import Hit, LayoutBox, Node, PaintTarget
 from ..state import State
 
-__all__ = ["Checkbox", "Radio", "Slider", "Toggle"]
+__all__ = ["Checkbox", "Link", "Radio", "Slider", "Toggle"]
 
 
 class Toggle:
@@ -164,6 +164,60 @@ class Slider:
         track[position] = "o"
         style = self.theme.content.accent.merge(self.theme.controls.overlay(focused=self.focused))
         canvas.write(box.rect.origin, "".join(track), style)
+
+    def hit_test(self, box: LayoutBox, pos: Pos) -> Hit | None:
+        return Hit(self, box, pos) if box.rect.contains(pos) else None
+
+
+class Link:
+    """An action-bearing text link with an optional OSC 8 target."""
+
+    focusable = True
+    activatable = True
+
+    def __init__(
+        self,
+        text: str,
+        *,
+        on_activate: Callable[[], None] | None = None,
+        target: str | None = None,
+        disabled: bool = False,
+        theme: Theme | None = None,
+    ) -> None:
+        self.text = text
+        self.on_activate = on_activate
+        self.target = target
+        self.disabled = disabled
+        self.focused = False
+        self.theme = theme or DEFAULT_THEME
+        self.node = Node()
+
+    def measure(self, constraints: Constraints) -> Measurement:
+        return Measurement(width=min(visible_width(self.text), constraints.max_width), height=1)
+
+    def arrange(self, rect: Rect, constraints: Constraints) -> LayoutBox:
+        return LayoutBox(self, rect, rect, rect, version=self.node.version)
+
+    def activate(self) -> bool:
+        if self.disabled:
+            return False
+        if self.on_activate:
+            self.on_activate()
+        return True
+
+    def on_key(self, event: KeyEvent) -> bool:
+        return event.key in ("enter", "space") and self.activate()
+
+    def on_click(self, pos: Pos) -> bool:
+        return self.activate()
+
+    def paint(self, box: LayoutBox, canvas: PaintTarget) -> None:
+        style = self.theme.content.link.merge(
+            self.theme.controls.overlay(focused=self.focused, disabled=self.disabled)
+        )
+        if self.disabled:
+            style = style.merge(self.theme.text.disabled)
+        canvas.write(box.rect.origin, self.text[: box.rect.width], style, link=self.target)
 
     def hit_test(self, box: LayoutBox, pos: Pos) -> Hit | None:
         return Hit(self, box, pos) if box.rect.contains(pos) else None

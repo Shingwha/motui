@@ -1,4 +1,4 @@
-"""Model-backed, virtualized table component."""
+"""Model-backed, virtualized table components with stable row ids."""
 
 from __future__ import annotations
 
@@ -19,7 +19,12 @@ from ..core import (
 from ..scene import Hit, LayoutBox, Node, PaintTarget
 from ..state import State
 
-__all__ = ["ColumnSpec", "TableModel", "TableView"]
+__all__ = ["ColumnSpec", "Table", "TableModel", "TableView"]
+
+
+def _default_row_id(row: object) -> str:
+    value = getattr(row, "id", None)
+    return str(value) if value is not None else str(row)
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,28 +38,51 @@ class ColumnSpec[T]:
 
 
 class TableModel[T]:
-    """Rows, selection, marks, and sorting for a table."""
+    """Rows, stable ids, selection, marks, and sorting for a table."""
 
     def __init__(
         self,
         rows: Sequence[T] | State[Sequence[T]],
         *,
-        selected: State[int] | None = None,
-        marked: State[frozenset[int]] | None = None,
+        id_key: Callable[[T], str] | None = None,
+        selected: State[str | None] | None = None,
+        marked: State[frozenset[str]] | None = None,
     ) -> None:
         self.rows = rows if isinstance(rows, State) else State(rows)
-        self.selected = selected or State(0)
+        self.id_key = id_key or _default_row_id
+        self.selected = selected or State(None)
         self.marked = marked or State(frozenset())
         self.sort_column: int | None = None
         self.sort_reverse = False
-        self.rows.subscribe(self._clamp)
-        self.selected.subscribe(self._clamp)
+        self._ids: tuple[str, ...] = ()
+        self.rows.subscribe(self._sync_ids)
+        self._sync_ids(self.rows.get())
 
-    def _clamp(self, _value: object) -> None:
-        count = len(self.rows.get())
-        target = max(0, min(self.selected.get(), count - 1)) if count else 0
-        if target != self.selected.get():
-            self.selected.set(target)
+    def _sync_ids(self, _value: object) -> None:
+        ids = tuple(self.id_key(row) for row in self.rows.get())
+        if len(set(ids)) != len(ids):
+            raise ValueError("table row ids must be unique")
+        self._ids = ids
+        if self.selected.get() not in ids:
+            self.selected.set(ids[0] if ids else None)
+        marked = self.marked.get().intersection(ids)
+        if marked != self.marked.get():
+            self.marked.set(marked)
+
+    def id_at(self, index: int) -> str | None:
+        return self._ids[index] if 0 <= index < len(self._ids) else None
+
+    def index_of(self, row_id: str | None) -> int | None:
+        if row_id is None:
+            return None
+        try:
+            return self._ids.index(row_id)
+        except ValueError:
+            return None
+
+    def row_at(self, index: int) -> T | None:
+        values = self.rows.get()
+        return values[index] if 0 <= index < len(values) else None
 
     def sort_by(
         self, column: int, columns: Sequence[ColumnSpec[T]], *, reverse: bool = False
@@ -103,6 +131,11 @@ class TableView[T]:
     def _values(self) -> Sequence[T]:
         return self.model.rows.get()
 
+    @property
+    def selected(self) -> T | None:
+        index = self.model.index_of(self.model.selected.get())
+        return self.model.row_at(index) if index is not None else None
+
     def _inner_height(self, rect: Rect) -> int:
         return max(0, rect.height - 3)
 
@@ -111,7 +144,7 @@ class TableView[T]:
         height = self._inner_height(rect)
         if count <= height:
             return 0, count
-        selected = self.model.selected.get()
+        selected = self.model.index_of(self.model.selected.get()) or 0
         start = max(0, min(selected - height // 2, count - height))
         return start, start + height
 
@@ -128,31 +161,34 @@ class TableView[T]:
 
     def select(self, index: int) -> bool:
         count = len(self._values())
-        target = max(0, min(index, count - 1)) if count else 0
-        return self.model.selected.set(target)
+        target = max(0, min(index, count - 1)) if count else None
+        return self.model.selected.set(self.model.id_at(target) if target is not None else None)
+
+    def select_id(self, row_id: str) -> bool:
+        return self.model.selected.set(row_id) if self.model.index_of(row_id) is not None else False
 
     def move(self, delta: int) -> bool:
-        return self.select(self.model.selected.get() + delta)
+        index = self.model.index_of(self.model.selected.get()) or 0
+        return self.select(index + delta)
 
     def toggle_marked(self) -> bool:
-        index = self.model.selected.get()
-        if not self._values():
+        row_id = self.model.selected.get()
+        if row_id is None:
             return False
         marked = set(self.model.marked.get())
-        if index in marked:
-            marked.remove(index)
+        if row_id in marked:
+            marked.remove(row_id)
         else:
-            marked.add(index)
+            marked.add(row_id)
         self.model.marked.set(frozenset(marked))
         return True
 
     def activate(self) -> bool:
-        values = self._values()
-        index = self.model.selected.get()
-        if not values or not 0 <= index < len(values):
+        row = self.selected
+        if row is None:
             return False
         if self.on_activate:
-            self.on_activate(values[index])
+            self.on_activate(row)
         return True
 
     def on_key(self, event: KeyEvent) -> bool:
@@ -209,19 +245,20 @@ class TableView[T]:
 
         start, stop = self._visible_range(rect)
         values = self._values()
+        selected_id = self.model.selected.get()
         for row, index in enumerate(range(start, stop)):
             y = rect.y + 2 + row
             if y >= rect.bottom - 1:
                 break
             cells: list[str] = []
             for spec, width in zip(self.columns, widths, strict=True):
-                value = values[index]
-                cells.append(self._fit(str(value), width, spec.align))
+                cells.append(self._fit(str(values[index]), width, spec.align))
             line = "│" + "│".join(cells) + "│"
             row_style = self.theme.text.base
-            if index == self.model.selected.get():
+            row_id = self.model.id_at(index)
+            if row_id == selected_id:
                 row_style = row_style.merge(self.theme.rows.active)
-            elif index in self.model.marked.get():
+            elif row_id in self.model.marked.get():
                 row_style = row_style.merge(self.theme.rows.marked)
             canvas.write(Pos(x=rect.x, y=y), line[: rect.width], row_style)
 
@@ -251,3 +288,28 @@ class TableView[T]:
 
     def hit_test(self, box: LayoutBox, pos: Pos) -> Hit | None:
         return Hit(self, box, pos) if box.rect.contains(pos) else None
+
+
+class Table[T](TableView[T]):
+    """Convenience table over rows, headers, and a :class:`TableModel`."""
+
+    def __init__(
+        self,
+        rows: Sequence[T],
+        columns: Sequence[ColumnSpec[T]] | None = None,
+        *,
+        headers: Sequence[str] | None = None,
+        max_rows: int | None = 20,
+        on_activate: Callable[[T], None] | None = None,
+        theme: Theme | None = None,
+    ) -> None:
+        if columns is None:
+            labels = tuple(headers) if headers is not None else ("value",)
+            columns = tuple(ColumnSpec(label) for label in labels)
+        super().__init__(
+            TableModel(rows),
+            columns,
+            max_rows=max_rows,
+            on_activate=on_activate,
+            theme=theme,
+        )

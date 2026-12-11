@@ -224,6 +224,7 @@ def cell_spans(text: str) -> Iterator[tuple[int, int, int]]:
         i = end
 
 
+@lru_cache(maxsize=4096)
 def visible_width(text: str) -> int:
     """Display width of ``text`` in terminal columns, measured by grapheme
     cluster.

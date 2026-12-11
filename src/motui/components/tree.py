@@ -17,7 +17,7 @@ from ..core import (
 from ..scene import Hit, LayoutBox, Node, PaintTarget
 from ..state import State
 
-__all__ = ["TreeModel", "TreeNode", "TreeView"]
+__all__ = ["Tree", "TreeModel", "TreeNode", "TreeView"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -101,6 +101,11 @@ class TreeView:
     def _visible(self) -> tuple[tuple[TreeNode, int], ...]:
         return tuple(self.model.visible())
 
+    @property
+    def selected(self) -> TreeNode | None:
+        selected = self.model.selected.get()
+        return next((node for node, _depth in self._visible() if node.id == selected), None)
+
     def _selected_index(self) -> int:
         selected = self.model.selected.get()
         return next(
@@ -131,6 +136,11 @@ class TreeView:
             return False
         target = max(0, min(index, len(visible) - 1))
         return self.model.selected.set(visible[target][0].id)
+
+    def select_id(self, node_id: str) -> bool:
+        if any(node.id == node_id for node, _depth in self._visible()):
+            return self.model.selected.set(node_id)
+        return False
 
     def move(self, delta: int) -> bool:
         return self.select(self._selected_index() + delta)
@@ -199,3 +209,24 @@ class TreeView:
 
     def hit_test(self, box: LayoutBox, pos: Pos) -> Hit | None:
         return Hit(self, box, pos) if box.rect.contains(pos) else None
+
+
+class Tree(TreeView):
+    """Convenience tree over node values and a :class:`TreeModel`."""
+
+    def __init__(
+        self,
+        nodes: Sequence[TreeNode],
+        *,
+        expanded: State[frozenset[str]] | None = None,
+        selected: State[str | None] | None = None,
+        max_rows: int | None = 20,
+        on_activate: Callable[[TreeNode], None] | None = None,
+        theme: Theme | None = None,
+    ) -> None:
+        super().__init__(
+            TreeModel(nodes, expanded=expanded, selected=selected),
+            max_rows=max_rows,
+            on_activate=on_activate,
+            theme=theme,
+        )

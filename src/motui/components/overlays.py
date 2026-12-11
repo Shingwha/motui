@@ -22,7 +22,7 @@ from .basic import Button
 from .containers import Panel
 from .layout import Column, Row
 
-__all__ = ["ButtonSpec", "CommandPalette", "Dialog", "FindBar"]
+__all__ = ["ButtonSpec", "CommandPalette", "Dialog", "FindBar", "ToastStack", "Tooltip"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -290,3 +290,127 @@ class FindBar:
             f"find: {self.query.get()}"[: max(0, width - 2)],
             self.theme.text.base,
         )
+
+
+@dataclass(slots=True)
+class _Toast:
+    message: str
+    remaining: float
+    level: str = "info"
+
+
+class ToastStack:
+    """A deterministic stack of timed notifications.
+
+    The host advances time with :meth:`tick`; the overlay never reads a clock.
+    """
+
+    def __init__(self, *, theme: Theme | None = None, max_items: int = 4) -> None:
+        self.theme = theme or DEFAULT_THEME
+        self.max_items = max(1, max_items)
+        self._items: list[_Toast] = []
+
+    @property
+    def is_open(self) -> bool:
+        return bool(self._items)
+
+    def open(self) -> None:
+        return None
+
+    def close(self) -> None:
+        self._items.clear()
+
+    def add(self, message: str, *, duration: float = 2.0, level: str = "info") -> None:
+        if level not in {"info", "success", "warning", "danger"}:
+            raise ValueError(f"unknown toast level: {level!r}")
+        self._items.append(_Toast(message, max(0.0, duration), level))
+        del self._items[: -self.max_items]
+
+    def tick(self, dt: float) -> None:
+        if dt <= 0:
+            return
+        for item in self._items:
+            item.remaining -= dt
+        self._items = [item for item in self._items if item.remaining > 0]
+
+    def handle_event(self, event: Event) -> bool:
+        if isinstance(event, KeyEvent) and event.key == "escape" and self._items:
+            self.close()
+            return True
+        return False
+
+    def paint(self, canvas: PaintTarget, scene: Scene) -> None:
+        if not self._items:
+            return
+        rect = scene.tree.root.rect if scene.tree is not None else Rect(width=80, height=24)
+        width = min(72, rect.width)
+        styles = {
+            "info": self.theme.status.info,
+            "success": self.theme.status.success,
+            "warning": self.theme.status.warning,
+            "danger": self.theme.status.danger,
+        }
+        for row, item in enumerate(reversed(self._items)):
+            y = rect.bottom - 1 - row
+            if y < rect.y:
+                break
+            canvas.fill(Rect(x=rect.x, y=y, width=width, height=1), self.theme.overlays.toast)
+            canvas.write(
+                Pos(x=rect.x + 1, y=y),
+                item.message[: max(0, width - 2)],
+                styles[item.level],
+            )
+
+
+class Tooltip:
+    """A small hover tooltip advanced by explicit host time."""
+
+    def __init__(
+        self,
+        text: str,
+        *,
+        delay: float = 0.5,
+        theme: Theme | None = None,
+    ) -> None:
+        self.text = text
+        self.delay = max(0.0, delay)
+        self.theme = theme or DEFAULT_THEME
+        self._remaining = 0.0
+        self._pos: Pos | None = None
+
+    @property
+    def is_open(self) -> bool:
+        return self._pos is not None and self._remaining <= 0
+
+    def open(self) -> None:
+        if self._pos is None:
+            self._pos = Pos()
+        self._remaining = self.delay
+
+    def close(self) -> None:
+        self._pos = None
+        self._remaining = 0.0
+
+    def show(self, pos: Pos) -> None:
+        self._pos = pos
+        self._remaining = self.delay
+
+    def tick(self, dt: float) -> None:
+        if self._pos is not None and dt > 0:
+            self._remaining = max(0.0, self._remaining - dt)
+
+    def handle_event(self, event: Event) -> bool:
+        return False
+
+    def paint(self, canvas: PaintTarget, scene: Scene) -> None:
+        if not self.is_open or self._pos is None:
+            return
+        rect = scene.tree.root.rect if scene.tree is not None else Rect(width=80, height=24)
+        width = min(max(4, len(self.text) + 2), max(4, rect.width - 2))
+        x = max(rect.x, min(self._pos.x, rect.right - width))
+        y = max(rect.y, self._pos.y + 1)
+        if y >= rect.bottom:
+            y = max(rect.y, self._pos.y - 1)
+        panel = Rect(x=x, y=y, width=width, height=1)
+        canvas.fill(panel, self.theme.overlays.tooltip)
+        canvas.write(Pos(x=x + 1, y=y), self.text[: max(0, width - 2)], self.theme.text.base)

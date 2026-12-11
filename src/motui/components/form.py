@@ -87,6 +87,11 @@ class Form:
     def _fields(self) -> tuple[Field, ...]:
         return self.model.fields
 
+    @property
+    def focus_targets(self) -> tuple[Component, ...]:
+        """Components a host may place in a :class:`FocusScope`."""
+        return tuple(field.component for field in self.model.fields)
+
     def measure(self, constraints: Constraints) -> Measurement:
         width = 0
         height = 0
@@ -135,19 +140,10 @@ class Form:
     def select(self, index: int) -> bool:
         count = len(self._fields())
         target = max(0, min(index, count - 1)) if count else 0
-        changed = self.model.index.set(target)
-        if changed:
-            self._sync_focus()
-        return changed
+        return self.model.index.set(target)
 
     def move(self, delta: int) -> bool:
         return self.select(self.model.index.get() + delta)
-
-    def _sync_focus(self) -> None:
-        current = self.model.index.get()
-        for index, field in enumerate(self._fields()):
-            if hasattr(field.component, "focused"):
-                field.component.focused = index == current  # type: ignore[attr-defined]
 
     def submit(self) -> bool:
         return self.model.submit(self.on_submit)

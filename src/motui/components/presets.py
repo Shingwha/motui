@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
 from enum import Enum
+from typing import Protocol, overload
 
 from ..core import (
     DEFAULT_THEME,
@@ -34,25 +34,69 @@ __all__ = [
     "Tabs",
 ]
 
-_MISSING = object()
+class _OptionLabelFactory(Protocol):
+    def __call__(self, text: str, description: str = "") -> Option: ...
 
 
-@dataclass(frozen=True, slots=True)
+class _LabelDescriptor:
+    @overload
+    def __get__(self, instance: None, owner: type[Option]) -> _OptionLabelFactory: ...
+
+    @overload
+    def __get__(self, instance: Option, owner: type[Option]) -> str: ...
+
+    def __get__(
+        self, instance: Option | None, owner: type[Option]
+    ) -> str | _OptionLabelFactory:
+        if instance is None:
+            def from_label(text: str, description: str = "") -> Option:
+                return owner(text, text, description)
+
+            return from_label
+        return object.__getattribute__(instance, "_label")
+
+
 class Option:
-    """One selectable label/value pair."""
+    """One selectable label/value pair with an explicit value.
 
-    label: str
-    value: object = _MISSING
-    description: str = ""
+    ``None`` is a valid value. Use :meth:`label` when the label itself is the
+    value; constructing ``Option(text)`` without a value is intentionally an
+    error.
+    """
+
+    __slots__ = ("_label", "description", "value")
+    label = _LabelDescriptor()
+
+    def __init__(self, label: str, value: object, description: str = "") -> None:
+        self._label = label
+        self.value = value
+        self.description = description
 
     @property
     def resolved_value(self) -> object:
-        return self.label if self.value is _MISSING else self.value
+        return self.value
 
-    @classmethod
-    def from_label(cls, text: str) -> Option:
-        """Use ``text`` as both label and value."""
-        return cls(text)
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, Option):
+            return NotImplemented
+        return (
+            self.label,
+            self.value,
+            self.description,
+        ) == (
+            other.label,
+            other.value,
+            other.description,
+        )
+
+    def __hash__(self) -> int:
+        return hash((self.label, self.value, self.description))
+
+    def __repr__(self) -> str:
+        return (
+            f"Option(label={self.label!r}, value={self.value!r}, "
+            f"description={self.description!r})"
+        )
 
 
 class SelectionMode(Enum):
@@ -65,7 +109,7 @@ class SelectionMode(Enum):
 
 def _options(values: Sequence[str | Option]) -> tuple[Option, ...]:
     return tuple(
-        value if isinstance(value, Option) else Option.from_label(str(value)) for value in values
+        value if isinstance(value, Option) else Option.label(str(value)) for value in values
     )
 
 

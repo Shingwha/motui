@@ -22,6 +22,7 @@ from .layout import (
     Measurement,
     VerticalAlign,
 )
+from .metrics import DEFAULT_METRICS, Metrics
 from .style import COLOR_NAMES, NONE, Color, ColorMode, Style, quantize
 from .text import (
     ELLIPSIS,
@@ -58,6 +59,7 @@ from .theme import (
 __all__ = [
     "COLOR_NAMES",
     "DARK_PALETTE",
+    "DEFAULT_METRICS",
     "DEFAULT_THEME",
     "ELLIPSIS",
     "GLYPHS",
@@ -83,6 +85,7 @@ __all__ = [
     "KeyEvent",
     "LayoutPolicy",
     "Measurement",
+    "Metrics",
     "MouseEvent",
     "OverlayStyles",
     "PasteEvent",

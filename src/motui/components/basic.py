@@ -118,11 +118,13 @@ class Input:
         *,
         on_change: Callable[[str], None] | None = None,
         prompt: str = "> ",
+        secret: bool = False,
         theme: Theme | None = None,
     ) -> None:
         self.text = state or State("")
         self.on_change = on_change
         self.prompt = prompt
+        self.secret = secret
         self.focused = False
         self.theme = theme or DEFAULT_THEME
         self.node = Node()
@@ -153,9 +155,10 @@ class Input:
 
     def paint(self, box: LayoutBox, canvas: PaintTarget) -> None:
         style = self.theme.text.base.merge(self.theme.controls.overlay(focused=self.focused))
+        value = "*" * len(self.text.get()) if self.secret else self.text.get()
         canvas.write(
             box.rect.origin,
-            (self.prompt + self.text.get()).ljust(box.rect.width)[: box.rect.width],
+            (self.prompt + value).ljust(box.rect.width)[: box.rect.width],
             style,
         )
 
