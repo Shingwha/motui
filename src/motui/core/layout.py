@@ -5,7 +5,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import Enum
 
-__all__ = ["Constraints", "LayoutPolicy", "Measurement"]
+__all__ = [
+    "Constraints",
+    "HorizontalAlign",
+    "LayoutPolicy",
+    "Measurement",
+    "VerticalAlign",
+]
 
 
 class LayoutPolicy(Enum):
@@ -19,6 +25,22 @@ class LayoutPolicy(Enum):
     ALIGN = "align"
     PADDING = "padding"
     SCROLL = "scroll"
+
+
+class HorizontalAlign(Enum):
+    """Horizontal anchoring for one child."""
+
+    LEFT = "left"
+    CENTER = "center"
+    RIGHT = "right"
+
+
+class VerticalAlign(Enum):
+    """Vertical anchoring for one child."""
+
+    TOP = "top"
+    MIDDLE = "middle"
+    BOTTOM = "bottom"
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -59,8 +81,5 @@ class Measurement:
         return (
             constraints.min_width <= self.width <= constraints.max_width
             and self.height >= constraints.min_height
-            and (
-                constraints.max_height is None
-                or self.height <= constraints.max_height
-            )
+            and (constraints.max_height is None or self.height <= constraints.max_height)
         )

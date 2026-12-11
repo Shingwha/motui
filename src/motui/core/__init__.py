@@ -15,7 +15,13 @@ from .events import (
 )
 from .geom import Axis, Insets, Pos, Rect, Size
 from .glyphs import GLYPHS, Border, Glyphs, pair_seat, seat, seat_width
-from .layout import Constraints, LayoutPolicy, Measurement
+from .layout import (
+    Constraints,
+    HorizontalAlign,
+    LayoutPolicy,
+    Measurement,
+    VerticalAlign,
+)
 from .style import COLOR_NAMES, NONE, Color, ColorMode, Style, quantize
 from .text import (
     ELLIPSIS,
@@ -70,6 +76,7 @@ __all__ = [
     "EventSource",
     "FocusEvent",
     "Glyphs",
+    "HorizontalAlign",
     "Insets",
     "KeyEvent",
     "LayoutPolicy",
@@ -89,6 +96,7 @@ __all__ = [
     "SyntaxStyles",
     "TextStyles",
     "Theme",
+    "VerticalAlign",
     "WrapMode",
     "ellipsize_tail",
     "fit_text",
