@@ -3,16 +3,14 @@
 from __future__ import annotations
 
 import argparse
-import asyncio
 import contextlib
 import sys
 from collections.abc import Sequence
 
 from motui.interaction import Command, CommandRegistry, FocusScope, KeyContext
-from motui.runtime import Application
+from motui.runtime import Application, TerminalOptions
 
 from .showcase import SCENES, TITLES, Showcase, scene_text
-from .terminal import DemoTerminal
 
 __all__ = ["main"]
 
@@ -47,10 +45,9 @@ def _frame(name: str, frames: int, width: int, height: int) -> str:
 
 
 def _interactive(scene: str) -> None:
-    terminal = DemoTerminal()
     showcase = Showcase(scene)
-    app = Application(showcase, terminal=terminal)
-    showcase.on_quit = app.session.stop
+    app = Application(showcase, terminal=TerminalOptions())
+    showcase.on_quit = app.quit
     app.focus.push(FocusScope([showcase]))
 
     registry = CommandRegistry()
@@ -67,23 +64,12 @@ def _interactive(scene: str) -> None:
     context.bind("ctrl+p", palette.open)
     app.keys.push(context)
 
-    async def run() -> None:
-        terminal.enter()
-        try:
-            while not app.session.stopped:
-                app.render_now()
-                try:
-                    event = await asyncio.wait_for(terminal.read_event(), timeout=1 / 30)
-                except TimeoutError:
-                    showcase.tick()
-                    continue
-                if event is None:
-                    break
-                app.dispatch(event)
-        finally:
-            terminal.leave()
+    def tick() -> None:
+        showcase.tick()
+        app.session.request_render()
 
-    asyncio.run(run())
+    app.every(1 / 30, tick)
+    app.run()
 
 
 def main(argv: Sequence[str] | None = None) -> int:

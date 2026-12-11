@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Protocol
 
-from ..core import Event, EventSource, Rect
+from ..core import Event, Rect
 from ..interaction import (
     CommandRegistry,
     DragController,
@@ -19,33 +20,12 @@ from ..interaction import (
 )
 from ..render import Painter, Renderer, Surface
 from ..scene import Component, Scene
+from .keys import RawTerminalKeys
+from .paint import TerminalPainter
+from .screen import MouseMode, TerminalOptions
+from .terminal import Terminal
 
-__all__ = ["Application", "Session", "TerminalOptions"]
-
-
-class Terminal(Protocol):
-    """Narrow terminal edge used by the runtime."""
-
-    @property
-    def width(self) -> int: ...
-
-    @property
-    def height(self) -> int: ...
-
-    async def read_event(self) -> Event | None: ...
-
-    def write(self, text: str) -> None: ...
-
-    def flush(self) -> None: ...
-
-
-@dataclass(frozen=True, slots=True)
-class TerminalOptions:
-    """One terminal configuration value."""
-
-    terminal: Terminal | None = None
-    input: EventSource | None = None
-    throttle: float = 0.03
+__all__ = ["Application", "Session", "Timer"]
 
 
 @dataclass
@@ -62,7 +42,7 @@ class Timer:
 
 
 class Session:
-    """Owns virtual time, timers, dirty state, and the event pump."""
+    """Owns virtual time, timers, dirty state, and lifecycle."""
 
     def __init__(
         self,
@@ -82,7 +62,26 @@ class Session:
     def clock(self) -> float:
         return self._clock() + self._offset
 
+    def tick(self, now: float) -> None:
+        """Run every callback whose deadline is at or before ``now``."""
+        for timer in tuple(self._timers):
+            if timer.cancelled:
+                continue
+            if now >= timer.next_run:
+                timer.callback()
+                timer.next_run += timer.period
+                if timer.next_run <= now:
+                    timer.next_run = now + timer.period
+        self._timers = [timer for timer in self._timers if not timer.cancelled]
+
+    def next_delay(self) -> float | None:
+        """Seconds until the next live timer, or ``None`` when none is scheduled."""
+        now = self.clock()
+        deadlines = [timer.next_run for timer in self._timers if not timer.cancelled]
+        return max(0.0, min(deadlines) - now) if deadlines else None
+
     def advance(self, dt: float) -> None:
+        """Move virtual time forward, firing every crossed deadline."""
         if dt <= 0:
             return
         target = self.clock() + dt
@@ -95,11 +94,7 @@ class Session:
                 break
             if timer.next_run > self.clock():
                 self._offset += timer.next_run - self.clock()
-            timer.callback()
-            timer.next_run += timer.period
-            if timer.next_run <= self.clock():
-                timer.next_run = self.clock() + timer.period
-            self._timers = [held for held in self._timers if not held.cancelled]
+            self.tick(self.clock())
         self._offset += target - self.clock()
 
     def every(self, period: float, callback: Callable[[], object]) -> Timer:
@@ -126,19 +121,27 @@ class Session:
     def stopped(self) -> bool:
         return self._stopped
 
-    async def run(self, body: Callable[[Session], Awaitable[None]]) -> None:
-        await body(self)
-
 
 class Application:
-    """Composes a scene, renderer, interaction router, and session."""
+    """Compose a scene, renderer, interaction router, and terminal session."""
 
-    def __init__(self, root: Component, *, terminal: Terminal | None = None) -> None:
+    def __init__(
+        self,
+        root: Component,
+        *,
+        terminal: TerminalOptions | None = None,
+        throttle: float = 0.03,
+    ) -> None:
         self.scene = Scene(root)
-        self.session = Session()
+        self.session = Session(throttle=throttle)
         self.renderer = Renderer()
         self.painter = Painter()
-        self.terminal = terminal
+        self.terminal = Terminal(terminal) if terminal is not None else None
+        self._terminal_painter = (
+            TerminalPainter(self.terminal.screen, sync=self.terminal.options.sync)
+            if self.terminal is not None
+            else None
+        )
         self.overlays = OverlayStack()
         self.keys = KeyContextStack()
         self.focus = FocusManager()
@@ -158,10 +161,17 @@ class Application:
         self.scene.tree = None
         self.session.request_render()
 
+    def _size(self) -> tuple[int, int]:
+        if self.terminal is None:
+            return (80, 24)
+        self.terminal.refresh_size()
+        return self.terminal.screen.size
+
     def render_surface(self, width: int | None = None, height: int | None = None) -> Surface:
         """Lay out and render the current scene without writing terminal bytes."""
-        width = width if width is not None else (self.terminal.width if self.terminal else 80)
-        height = height if height is not None else (self.terminal.height if self.terminal else 24)
+        default_width, default_height = self._size()
+        width = default_width if width is None else width
+        height = default_height if height is None else height
         tree = self.scene.layout(Rect(width=width, height=height))
         return self.renderer.render(
             tree,
@@ -172,16 +182,76 @@ class Application:
         )
 
     def render_now(self, width: int | None = None, height: int | None = None) -> None:
+        """Render one frame immediately."""
         surface = self.render_surface(width, height)
-        changed = self.painter.paint(surface)
-        if self.terminal is not None:
-            for row, line in changed:
-                self.terminal.write(f"\x1b[{row + 1};1H\x1b[2K{line.text}")
-            if changed:
-                self.terminal.flush()
+        if self._terminal_painter is not None:
+            self._terminal_painter.paint(surface)
+        else:
+            self.painter.paint(surface)
         self.session.mark_painted()
 
     def dispatch(self, event: Event) -> bool:
         consumed = self.router.dispatch(event, commands=self.commands)
         self.session.request_render()
         return consumed
+
+    def every(self, period: float, callback: Callable[[], object]) -> Timer:
+        return self.session.every(period, callback)
+
+    def animation(self, hz: float, callback: Callable[[], object]) -> Timer:
+        if hz <= 0:
+            raise ValueError("animation rate must be positive")
+        return self.session.every(1.0 / hz, callback)
+
+    def quit(self) -> None:
+        self.session.stop()
+
+    def on_start(self) -> None:
+        """Called once after the terminal is entered."""
+
+    def on_stop(self) -> None:
+        """Called once before the terminal is left."""
+
+    async def run_async(self) -> None:
+        """Run the event loop until EOF or :meth:`quit`."""
+        if self.terminal is None:
+            self.terminal = Terminal(TerminalOptions())
+            self._terminal_painter = TerminalPainter(
+                self.terminal.screen,
+                sync=self.terminal.options.sync,
+            )
+        terminal = self.terminal
+        source: RawTerminalKeys | None = None
+        if terminal.screen.live and terminal.input is None:
+            source = RawTerminalKeys(hover=terminal.options.mouse is MouseMode.MOVE)
+            source.start()
+            terminal.attach(source)
+        terminal.enter()
+        self._terminal_painter.reset() if self._terminal_painter is not None else None
+        try:
+            self.on_start()
+            while not self.session.stopped:
+                if self.session.dirty:
+                    self.render_now()
+                delay = self.session.next_delay()
+                try:
+                    if delay is None:
+                        event = await terminal.read_event()
+                    else:
+                        event = await asyncio.wait_for(terminal.read_event(), timeout=delay)
+                except TimeoutError:
+                    self.session.tick(self.session.clock())
+                    continue
+                if event is None:
+                    break
+                self.dispatch(event)
+        finally:
+            self.on_stop()
+            if source is not None:
+                source.close()
+            terminal.leave()
+
+    def run(self) -> None:
+        """Synchronous entry point; Ctrl+C exits quietly."""
+        with contextlib.suppress(KeyboardInterrupt):
+            asyncio.run(self.run_async())
