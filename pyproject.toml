@@ -50,13 +50,18 @@ dev = [
     "ruff>=0.8",
     "pyright>=1.1.400",
     "import-linter>=2.3",
+    "motui-demo",
 ]
+
+[tool.uv.sources]
+motui-demo = { path = "demo", editable = true }
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/motui"]
+exclude = ["src/motui/demo/**", "src/motui/__main__.py"]
 
 [tool.hatch.build.targets.sdist]
-exclude = ["/specs"]
+exclude = ["/specs", "/src/motui/demo", "/src/motui/__main__.py"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

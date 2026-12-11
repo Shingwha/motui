@@ -17,7 +17,7 @@ from ..interaction import (
     OverlayStack,
     Pointer,
 )
-from ..render import Painter, Renderer
+from ..render import Painter, Renderer, Surface
 from ..scene import Component, Scene
 
 __all__ = ["Application", "Session", "TerminalOptions"]
@@ -158,17 +158,21 @@ class Application:
         self.scene.tree = None
         self.session.request_render()
 
-    def render_now(self, width: int | None = None, height: int | None = None) -> None:
+    def render_surface(self, width: int | None = None, height: int | None = None) -> Surface:
+        """Lay out and render the current scene without writing terminal bytes."""
         width = width if width is not None else (self.terminal.width if self.terminal else 80)
         height = height if height is not None else (self.terminal.height if self.terminal else 24)
         tree = self.scene.layout(Rect(width=width, height=height))
-        surface = self.renderer.render(
+        return self.renderer.render(
             tree,
             width,
             height,
             overlays=self.overlays.opened(),
             scene=self.scene,
         )
+
+    def render_now(self, width: int | None = None, height: int | None = None) -> None:
+        surface = self.render_surface(width, height)
         changed = self.painter.paint(surface)
         if self.terminal is not None:
             for row, line in changed:

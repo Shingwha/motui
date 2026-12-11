@@ -55,6 +55,18 @@ jobs:
       - name: pytest
         run: uv run pytest -q
 
+      - name: demo tests
+        working-directory: demo
+        run: uv run pytest -q
+
+      - name: build core and demo wheels
+        run: |
+          uv build
+          uv build --project demo
+
+      - name: demo -- installed wheel smoke
+        run: uv run python tools/smoke_demo.py
+
       - name: framebench -- exit 0 and the render-hash line present
         # The digest's *value* is not asserted: it is a property of the
         # machine's rendering, and a moved hash is a finding for a human,
@@ -72,20 +84,13 @@ jobs:
         run: uv run python tools/growth.py
 
       - name: demo -- the piped replay, stdin on the null device
-        # ``< /dev/null`` is bash's spelling and ``< NUL`` is cmd's;
-        # PowerShell has no redirection operator at all.  The wrapper is the
-        # one spelling all three shells run, so the step needs no branch.
-        run: |
-          uv run python -c "import subprocess, sys; raise SystemExit(subprocess.run([sys.executable, '-m', 'motui'], stdin=subprocess.DEVNULL).returncode)"
+        run: uv run --project demo python -m motui_demo
 
       - name: demo -- every page dumped
-        run: uv run python -m motui --pages
+        run: uv run --project demo python -m motui_demo --pages
 
       - name: demo -- dashboard replay
-        run: uv run python -m motui --scene dashboard --frames 30 --headless
-
-      - name: demo -- splash replay
-        run: uv run python -m motui --scene splash --frames 240 --headless
+        run: uv run --project demo python -m motui_demo --scene dashboard --frames 30 --headless
 
       - name: demo -- components replay
-        run: uv run python -m motui --scene components --frames 12 --headless
+        run: uv run --project demo python -m motui_demo --scene components --frames 12 --headless

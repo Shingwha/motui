@@ -156,6 +156,7 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "import-linter" },
+    { name = "motui-demo" },
     { name = "pyright" },
     { name = "pytest" },
     { name = "pytest-asyncio" },
@@ -169,12 +170,27 @@ requires-dist = [{ name = "wcwidth", specifier = ">=0.2" }]
 [package.metadata.requires-dev]
 dev = [
     { name = "import-linter", specifier = ">=2.3" },
+    { name = "motui-demo", editable = "demo" },
     { name = "pyright", specifier = ">=1.1.400" },
     { name = "pytest", specifier = ">=8.0" },
     { name = "pytest-asyncio", specifier = ">=0.23" },
     { name = "pytest-timeout", specifier = ">=2.4" },
     { name = "ruff", specifier = ">=0.8" },
 ]
+
+[[package]]
+name = "motui-demo"
+version = "3.0.0"
+source = { editable = "demo" }
+dependencies = [
+    { name = "motui" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "motui", editable = "." }]
+
+[package.metadata.requires-dev]
+dev = [{ name = "pytest", specifier = ">=8.0" }]
 
 [[package]]
 name = "nodeenv"

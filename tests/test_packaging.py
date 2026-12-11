@@ -52,5 +52,22 @@ def test_the_distribution_metadata_is_the_release_contract():
     assert (ROOT / "LICENSE").is_file()
     assert (ROOT / project["readme"]).is_file()
     assert project["requires-python"] == ">= 3.12"
-    sdist = _pyproject()["tool"]["hatch"]["build"]["targets"]["sdist"]
-    assert sdist["exclude"] == ["/specs"]
+    targets = _pyproject()["tool"]["hatch"]["build"]["targets"]
+    assert targets["sdist"]["exclude"] == [
+        "/specs",
+        "/src/motui/demo",
+        "/src/motui/__main__.py",
+    ]
+    assert targets["wheel"]["exclude"] == [
+        "src/motui/demo/**",
+        "src/motui/__main__.py",
+    ]
+
+
+def test_the_demo_is_a_separate_distribution():
+    demo = ROOT / "demo" / "pyproject.toml"
+    with demo.open("rb") as source:
+        project = tomllib.load(source)
+    assert project["project"]["name"] == "motui-demo"
+    assert project["project"]["dependencies"] == ["motui"]
+    assert project["project"]["scripts"]["motui-demo"] == "motui_demo.cli:main"

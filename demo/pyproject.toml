@@ -1,0 +1,40 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "motui-demo"
+version = "3.0.0"
+description = "Signal Lab showcase for the MotUI 3 terminal UI toolkit."
+readme = "README.md"
+requires-python = ">= 3.12"
+license = "MIT"
+dependencies = ["motui"]
+
+[project.scripts]
+motui-demo = "motui_demo.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8.0"]
+
+[tool.uv.sources]
+motui = { path = "..", editable = true }
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/motui_demo"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-p no:cacheprovider"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
+
+[tool.pyright]
+include = ["src/motui_demo"]
+typeCheckingMode = "strict"
+pythonVersion = "3.12"
