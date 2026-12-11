@@ -61,7 +61,7 @@ def _interactive(scene: str) -> None:
     palette = CommandPalette(registry)
     app.overlays.add(palette)
     context = KeyContext()
-    context.bind("ctrl+p", palette.open)
+    context.bind("c-p", palette.open)
     app.keys.push(context)
 
     def tick() -> None:

@@ -9,7 +9,7 @@ A living atlas of terminal interfaces	0-36:1b5b33383b323b3133393b3134393b3136376
   themes	0-99:
   gallery	0-99:
 	0-99:
-1-6 launch · arrows select · enter open · ctrl+t theme · q quit	0-62:1b5b33383b323b39333b3130323b3131396d|63-99:
+1-6 launch · arrows select · enter open · c-t theme · q quit	0-59:1b5b33383b323b39333b3130323b3131396d|60-99:
 	0-99:
 	0-99:
 	0-99:

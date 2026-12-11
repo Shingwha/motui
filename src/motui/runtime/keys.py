@@ -84,6 +84,7 @@ class RawTerminalKeys:
         self._held_buttons = 0  # Windows: console mouse state for transitions
         self._wake_r: int | None = None  # POSIX self-pipe: close() wakes read()
         self._wake_w: int | None = None
+        self._pending_read: asyncio.Future[Event | None] | None = None
 
     @property
     def cooked_fallback(self) -> bool:
@@ -108,6 +109,7 @@ class RawTerminalKeys:
         self._cooked_fallback = False
         self._held_buttons = 0
         self._last_activity = time.monotonic()
+        self._pending_read = None
         if os.name == "nt":
             self._start_windows()
         else:
@@ -127,6 +129,7 @@ class RawTerminalKeys:
         self._closed = True
         self._started = False
         self._queue.put(None)  # wake every pending read()
+        self._pending_read = None
         if self._wake_w is not None:
             with contextlib.suppress(OSError):
                 os.write(self._wake_w, b"x")  # POSIX: wake the select()
@@ -138,11 +141,22 @@ class RawTerminalKeys:
             self._executor.shutdown(wait=False)
 
     async def read(self) -> Event | None:
-        """The next event, or ``None`` at EOF / after ``close()``; EOF is sticky."""
+        """The next event, or ``None`` at EOF / after ``close()``; EOF is sticky.
+
+        The executor future is shielded and reused after a caller timeout. A
+        cancelled ``wait_for`` must not leave a blocked ``queue.get`` behind:
+        that orphaned read would consume the next real event and discard it.
+        """
         if self._executor is None or self._closed or self._eof:
             return None  # never started, closed, or the stream already ended
         loop = asyncio.get_running_loop()
-        event = await loop.run_in_executor(self._executor, self._queue.get)
+        pending = self._pending_read
+        if pending is None:
+            pending = loop.run_in_executor(self._executor, self._queue.get)
+            self._pending_read = pending
+        event = await asyncio.shield(pending)
+        if self._pending_read is pending:
+            self._pending_read = None
         if event is None:
             self._eof = True
             return None

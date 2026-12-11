@@ -8,7 +8,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from ..core import Event, Rect
+from ..core import Event, MouseEvent, Pos, Rect
 from ..interaction import (
     CommandRegistry,
     DragController,
@@ -191,6 +191,9 @@ class Application:
         self.session.mark_painted()
 
     def dispatch(self, event: Event) -> bool:
+        if isinstance(event, MouseEvent):
+            pos = Pos(x=event.x, y=event.y)
+            self.pointer.move(pos, self.scene.hit_test(pos))
         consumed = self.router.dispatch(event, commands=self.commands)
         self.session.request_render()
         return consumed
@@ -228,24 +231,33 @@ class Application:
             terminal.attach(source)
         terminal.enter()
         self._terminal_painter.reset() if self._terminal_painter is not None else None
+        read_task: asyncio.Task[Event | None] | None = None
         try:
             self.on_start()
             while not self.session.stopped:
                 if self.session.dirty:
                     self.render_now()
                 delay = self.session.next_delay()
-                try:
-                    if delay is None:
-                        event = await terminal.read_event()
-                    else:
-                        event = await asyncio.wait_for(terminal.read_event(), timeout=delay)
-                except TimeoutError:
-                    self.session.tick(self.session.clock())
-                    continue
+                if read_task is None:
+                    read_task = asyncio.create_task(terminal.read_event())
+                if delay is None:
+                    event = await read_task
+                    read_task = None
+                else:
+                    done, _pending = await asyncio.wait({read_task}, timeout=delay)
+                    if not done:
+                        self.session.tick(self.session.clock())
+                        continue
+                    event = read_task.result()
+                    read_task = None
                 if event is None:
                     break
                 self.dispatch(event)
         finally:
+            if read_task is not None:
+                read_task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await read_task
             self.on_stop()
             if source is not None:
                 source.close()

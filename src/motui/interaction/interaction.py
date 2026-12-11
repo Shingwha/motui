@@ -156,6 +156,10 @@ class FocusManager:
             raise IndexError("no focus scope to pop")
         return self._scopes.pop()
 
+    def focus(self, target: Component) -> bool:
+        """Focus ``target`` in the newest scope that contains it."""
+        return any(scope.focus(target) for scope in reversed(self._scopes))
+
     def cycle(self, delta: int = 1) -> bool:
         return bool(self._scopes and self._scopes[-1].next(delta))
 
@@ -279,7 +283,18 @@ class EventRouter:
                 if event.kind == "motion":
                     return self.drag.move(Pos(x=event.x, y=event.y))
                 return self.drag.end()
-            if self.pointer.hit is not None:
-                self.pointer.move(Pos(x=event.x, y=event.y), self.pointer.hit)
+            hit = self.pointer.hit
+            if hit is None:
+                return False
+            target = hit.node
+            local = Pos(x=event.x - hit.box.rect.x, y=event.y - hit.box.rect.y)
+            if event.kind == "press":
+                if getattr(target, "focusable", False):
+                    self.focus.focus(target)
+                hook = getattr(target, "on_click", None)
+                return bool(hook(local)) if hook else False
+            if event.kind == "motion":
+                hook = getattr(target, "on_hover", None)
+                return bool(hook(local)) if hook else False
             return False
         return False

@@ -3,7 +3,12 @@
 from __future__ import annotations
 
 import ast
+import asyncio
 from pathlib import Path
+
+from motui.core import Event, KeyEvent
+from motui.interaction import FocusScope
+from motui.runtime import Application, HeadlessScreen, TerminalOptions
 
 from motui_demo import SCENES, Showcase, main, scene_text
 from motui_demo.cli import _frame
@@ -51,6 +56,38 @@ def test_pages_dump_every_scene(capsys) -> None:
 
 def test_frame_advances_without_crashing() -> None:
     assert _frame("dashboard", 30, 80, 24).strip()
+
+
+def test_interactive_demo_dispatches_keys_through_the_application() -> None:
+    class Script:
+        def __init__(self) -> None:
+            self.events: list[Event | None] = [
+                KeyEvent("2"),
+                KeyEvent("c-t"),
+                KeyEvent("q"),
+                None,
+            ]
+            self.index = 0
+
+        async def read(self) -> Event | None:
+            if self.index >= len(self.events):
+                return None
+            event = self.events[self.index]
+            self.index += 1
+            return event
+
+    showcase = Showcase()
+    app = Application(
+        showcase,
+        terminal=TerminalOptions(screen=HeadlessScreen(80, 24), input=Script()),
+    )
+    app.focus.push(FocusScope([showcase]))
+    showcase.on_quit = app.quit
+    before = showcase.theme.get()
+    asyncio.run(app.run_async())
+    assert showcase.scene.get() == "components"
+    assert showcase.theme.get() != before
+    assert app.session.stopped is True
 
 
 def test_demo_imports_only_public_motui_namespaces() -> None:

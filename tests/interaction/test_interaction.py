@@ -46,10 +46,12 @@ def test_focus_scopes_cycle_and_restore() -> None:
     assert manager.focused is first
     assert manager.cycle() is True
     assert manager.focused is second
+    assert manager.focus(first) is True
+    assert manager.focused is first
     manager.push(FocusScope([second]))
     assert manager.focused is second
     manager.pop()
-    assert manager.focused is second
+    assert manager.focused is first
 
 
 def test_overlay_stack_consumes_topmost_open_overlay() -> None:

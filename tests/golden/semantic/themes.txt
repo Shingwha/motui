@@ -1,7 +1,7 @@
 # themes 100x30 cursor=0,29
 SKIN LAB / GLOBAL THEME	0-22:1b5b33383b323b38333b3230303b3234306d|23-99:
 	0-99:
-ctrl+t cycles Signal, Dark, Light, Flat and Terminal	0-99:
+c-t cycles Signal, Dark, Light, Flat and Terminal	0-99:
 	0-99:
  Primary                          [x] Enabled                       > Low	0-67:|68-72:1b5b34383b323b33313b34313b35356d|73-99:
                                                                       High	0-99:

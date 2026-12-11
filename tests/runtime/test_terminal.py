@@ -3,17 +3,23 @@
 from __future__ import annotations
 
 import asyncio
+from concurrent.futures import ThreadPoolExecutor
 
-from motui.components import Text
+import pytest
+
+from motui.components import Button, Column, List, Text
 from motui.core import Event, KeyEvent, MouseEvent, PasteEvent
+from motui.interaction import FocusScope
 from motui.runtime import (
     Application,
     HeadlessScreen,
     KeyDecoder,
+    RawTerminalKeys,
     TerminalOptions,
     TerminalPainter,
     styled_line,
 )
+from motui.runtime.win32 import KEY_EVENT, MOUSE_EVENT, console_record_events
 
 
 class ScriptedEvents:
@@ -31,11 +37,22 @@ class ScriptedEvents:
 
 def test_key_decoder_handles_keys_paste_and_mouse() -> None:
     decoder = KeyDecoder()
-    events = decoder.feed(b"a\x1b[200~pasted\x1b[201~\x1b[<0;3;4M")
-    assert [type(event) for event in events] == [KeyEvent, PasteEvent, MouseEvent]
+    events = decoder.feed(b"a\x14\x1b[200~pasted\x1b[201~\x1b[<0;3;4M")
+    assert [type(event) for event in events] == [KeyEvent, KeyEvent, PasteEvent, MouseEvent]
     assert events[0].key == "a"
-    assert events[1].text == "pasted"
-    assert (events[2].x, events[2].y, events[2].kind) == (2, 3, "press")
+    assert events[1].key == "c-t"
+    assert events[2].text == "pasted"
+    assert (events[3].x, events[3].y, events[3].kind) == (2, 3, "press")
+
+
+def test_windows_console_records_map_keys_and_mouse() -> None:
+    decoder = KeyDecoder()
+    events, bits = console_record_events((KEY_EVENT, 1, 1, 0x41, "a", 0), decoder)
+    assert events == [KeyEvent("a", "a")]
+    events, bits = console_record_events((KEY_EVENT, 1, 1, 0x54, "\x00", 0x0C), decoder, bits)
+    assert events == [KeyEvent("c-t")]
+    events, bits = console_record_events((MOUSE_EVENT, 2, 3, 1, 0, 0), decoder, bits, hover=True)
+    assert events == [MouseEvent(button="left", x=2, y=3, kind="press")]
 
 
 def test_headless_screen_records_enter_and_leave_bytes() -> None:
@@ -81,3 +98,65 @@ def test_application_run_loop_renders_and_exits_on_eof() -> None:
     assert "hello" in screen.output
     assert "\x1b[?1049h" in screen.output
     assert "\x1b[?1049l" in screen.output
+
+
+def test_raw_key_read_survives_a_caller_timeout_without_losing_the_next_event() -> None:
+    source = RawTerminalKeys()
+    source._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="motui-test-keys")
+    source._closed = False
+
+    async def scenario() -> None:
+        with pytest.raises(TimeoutError):
+            await asyncio.wait_for(source.read(), 0.01)
+        source._queue.put(KeyEvent("a"))
+        assert await asyncio.wait_for(source.read(), 0.1) == KeyEvent("a")
+
+    try:
+        asyncio.run(scenario())
+    finally:
+        source.close()
+
+
+def test_application_timer_timeouts_do_not_swallow_key_events() -> None:
+    source = RawTerminalKeys()
+    source._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="motui-test-keys")
+    source._closed = False
+    screen = HeadlessScreen(20, 3)
+    calls: list[str] = []
+    button = Button("Go", on_activate=lambda: (calls.append("go"), app.quit()))
+    app = Application(button, terminal=TerminalOptions(screen=screen, input=source))
+    app.focus.push(FocusScope([button]))
+    app.every(0.005, lambda: None)
+
+    async def scenario() -> None:
+        task = asyncio.create_task(app.run_async())
+        await asyncio.sleep(0.02)
+        source._queue.put(KeyEvent("enter"))
+        await asyncio.wait_for(task, 1.0)
+
+    try:
+        asyncio.run(scenario())
+    finally:
+        source.close()
+    assert calls == ["go"]
+
+
+def test_application_routes_keyboard_and_mouse_to_the_focused_component() -> None:
+    calls: list[str] = []
+    button = Button("Go", on_activate=lambda: calls.append("click"))
+    app = Application(button)
+    app.focus.push(FocusScope([button]))
+    app.render_now(20, 3)
+    assert app.dispatch(KeyEvent("enter")) is True
+    assert calls == ["click"]
+    assert app.dispatch(MouseEvent(button="left", x=1, y=1, kind="press")) is True
+    assert calls == ["click", "click"]
+
+
+def test_mouse_coordinates_are_local_to_the_hit_component() -> None:
+    calls: list[str] = []
+    listing = List(["a", "b"], on_activate=calls.append)
+    app = Application(Column([Text("header"), listing]))
+    app.render_now(20, 4)
+    assert app.dispatch(MouseEvent(button="left", x=1, y=2, kind="press")) is True
+    assert calls == ["b"]

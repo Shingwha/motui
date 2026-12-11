@@ -104,7 +104,7 @@ class Showcase(Component):
                 Text("A living atlas of terminal interfaces", style=theme.text.muted),
                 List(SCENES[1:], max_rows=None, on_activate=self.switch, theme=theme),
                 Text(
-                    "1-6 launch · arrows select · enter open · ctrl+t theme · q quit",
+                    "1-6 launch · arrows select · enter open · c-t theme · q quit",
                     style=theme.text.faint,
                 ),
             ],
@@ -189,7 +189,7 @@ class Showcase(Component):
         return Column(
             [
                 Text("SKIN LAB / GLOBAL THEME", style=theme.content.accent),
-                Text("ctrl+t cycles Signal, Dark, Light, Flat and Terminal"),
+                Text("c-t cycles Signal, Dark, Light, Flat and Terminal"),
                 Row(
                     [
                         Button("Primary", on_activate=lambda: None, theme=theme),
@@ -269,7 +269,7 @@ class Showcase(Component):
     def paint(self, box: LayoutBox, canvas: PaintTarget) -> None:
         self._child.paint(box.children[0], canvas)
         if self.help_open and box.rect.width >= 20 and box.rect.height >= 5:
-            text = "F1 help · F2 calm · ctrl+t theme · ctrl+p commands · esc back · q quit"
+            text = "F1 help · F2 calm · c-t theme · c-p commands · esc back · q quit"
             canvas.write(
                 Pos(x=box.rect.x + 1, y=box.rect.bottom - 1),
                 text[: box.rect.width - 2],
@@ -281,7 +281,7 @@ class Showcase(Component):
 
     def on_key(self, event: KeyEvent) -> bool:
         key = event.key
-        if key in ("q", "ctrl+c"):
+        if key in ("q", "c-c"):
             if self.on_quit:
                 self.on_quit()
             return True
@@ -292,7 +292,7 @@ class Showcase(Component):
         if key == "f2":
             self.motion = not self.motion
             return True
-        if key == "ctrl+t":
+        if key == "c-t":
             self.cycle_theme()
             return True
         if key == "escape":
