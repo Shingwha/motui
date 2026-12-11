@@ -1,6 +1,6 @@
 # Architecture decision records
 
-The 27 decisions accepted for motui 2.0 through 2.1.2, in numeric order.
+The 36 decisions accepted for motui 2.0 through the MotUI 3 design, in numeric order.
 Each record has the same five sections: Context, Decision, Why, Consequences
 and Alternatives. A record is history: it explains why the tree looks the
 way it does, including decisions that remove a 1.x name. The current API is
@@ -38,3 +38,9 @@ what [CONTRACT](../CONTRACT.md) and [WIDGETS](../WIDGETS.md) describe.
 | [028](ADR-028.md) | Drawing sizes explicitly and renders purely | Accepted (2.1.2) |
 | [029](ADR-029.md) | State, verbs and results are one vocabulary | Accepted (2.1.2) |
 | [030](ADR-030.md) | Control styling is shared roles plus overlays | Accepted (2.1.2) |
+| [031](ADR-031.md) | Retained layout trees replace render-side hit maps | Accepted (3.0 design) |
+| [032](ADR-032.md) | Explicit observable state replaces attribute invalidation | Accepted (3.0 design) |
+| [033](ADR-033.md) | Capability protocols and shared models replace deep widget inheritance | Accepted (3.0 design) |
+| [034](ADR-034.md) | Typed callbacks replace one-shot take results | Accepted (3.0 design) |
+| [035](ADR-035.md) | Component tiers and a terminal-native default style | Accepted (3.0 design) |
+| [036](ADR-036.md) | MotUI 3 is incompatible and the demo is external | Accepted (3.0 design) |
