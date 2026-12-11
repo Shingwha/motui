@@ -9,9 +9,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from motui.content import PixelPalette
 from motui.core import Color, ColorPalette, Style, Theme
 
-__all__ = ["DEMO_THEMES", "DemoTheme"]
+__all__ = ["DEMO_THEMES", "DemoTheme", "pixel_palette", "style_rgb"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -183,3 +184,44 @@ DEMO_THEMES: tuple[DemoTheme, ...] = (
         ),
     ),
 )
+
+
+def style_rgb(style: Style, fallback: tuple[int, int, int]) -> tuple[int, int, int]:
+    """Resolve a theme style to RGB for the demo's pixel palettes."""
+
+    value = style.fg.value if isinstance(style.fg, Color) else style.fg
+    if isinstance(value, tuple):
+        return (int(value[0]), int(value[1]), int(value[2]))
+    if isinstance(value, str) and value.startswith("#") and len(value) == 7:
+        return (
+            int(value[1:3], 16),
+            int(value[3:5], 16),
+            int(value[5:7], 16),
+        )
+    return fallback
+
+
+def _cool(color: tuple[int, int, int]) -> tuple[int, int, int]:
+    return (
+        round(color[0] * 0.38),
+        round(color[1] * 0.38),
+        round(color[2] * 0.38),
+    )
+
+
+def pixel_palette(theme: Theme) -> PixelPalette:
+    """The legacy eight-slot palette used by the rhythm and pixel scenes."""
+
+    pairs = (
+        style_rgb(theme.content.accent, (77, 232, 210)),
+        style_rgb(theme.content.inline_code, (183, 160, 255)),
+        style_rgb(theme.status.success, (139, 234, 154)),
+        style_rgb(theme.status.warning, (255, 209, 102)),
+        style_rgb(theme.status.danger, (255, 107, 139)),
+        (235, 250, 255),
+        style_rgb(theme.text.muted, (138, 168, 181)),
+        style_rgb(theme.text.faint, (82, 108, 124)),
+    )
+    return PixelPalette(
+        slots={index + 1: (color, _cool(color)) for index, color in enumerate(pairs)}
+    )
