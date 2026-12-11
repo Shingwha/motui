@@ -42,6 +42,8 @@ class PaintTarget(Protocol):
 
     def fill(self, rect: Rect, style: Style | None = None) -> None: ...
 
+    def clip(self, rect: Rect) -> PaintTarget: ...
+
 
 class Component(Protocol):
     """A component that measures, arranges, paints, and hit tests itself."""
@@ -143,7 +145,7 @@ class Scene:
         measurement = self.root.measure(c)
         if not measurement.fits(c):
             raise ValueError("root measurement does not fit its constraints")
-        granted = Rect(x=rect.x, y=rect.y, width=measurement.width, height=measurement.height)
+        granted = rect
         root = self.root.arrange(granted, c)
         self.generation += 1
         self.tree = LayoutTree(root=root, generation=self.generation)

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from motui.components import Button, Column, Input, Row, Text
+from motui.components import Button, Column, Input, Panel, Row, ScrollView, Text
 from motui.core import Constraints, Insets, KeyEvent, Rect
 from motui.render import Renderer
 from motui.scene import Scene
@@ -45,3 +45,26 @@ def test_row_and_padding_arrange_children() -> None:
     padded = Column([])
     assert padded.measure(Constraints(max_width=10)) == padded.measure(Constraints(max_width=10))
     assert Insets(left=1).left == 1
+
+
+def test_panel_keeps_a_complete_default_border() -> None:
+    panel = Panel(Text("ok"))
+    tree = Scene(panel).layout(Rect(width=10, height=3))
+    surface = Renderer().render(tree, 10, 3)
+    assert surface.rows[0].text.startswith("┌")
+    assert surface.rows[0].text.endswith("┐")
+    assert surface.rows[-1].text.startswith("└")
+    assert surface.rows[-1].text.endswith("┘")
+
+
+def test_scroll_view_clips_and_moves_its_child() -> None:
+    view = ScrollView(Column([Text("a"), Text("b"), Text("c")]), height=2)
+    tree = Scene(view).layout(Rect(width=10, height=2))
+    surface = Renderer().render(tree, 10, 2)
+    assert surface.rows[0].text.strip() == "a"
+    assert surface.rows[1].text.strip() == "b"
+    assert view.scroll_to_row(1) is True
+    tree = Scene(view).layout(Rect(width=10, height=2))
+    surface = Renderer().render(tree, 10, 2)
+    assert surface.rows[0].text.strip() == "b"
+    assert surface.rows[1].text.strip() == "c"
