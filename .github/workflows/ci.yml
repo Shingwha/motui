@@ -1,12 +1,8 @@
 # The gate, on both platforms, on every push and pull request.
 #
-# One interpreter (3.12, the package's floor), one pinned uv (the version
-# the group's agents ran the local gates with), and the spec's gate lines:
-# pytest, framebench, the semantic check and the two piped demo runs.  The
-# lines a shell would spell differently are the redirect (``< /dev/null`` /
-# ``< NUL``) and the framebench pipe (its output kept in the log while the
-# hash line is checked), so those two steps carry a small ``python -c``
-# wrapper instead of branching on ``runner.os``: one spelling, every shell.
+# One interpreter (3.12, the package floor), one pinned uv, and the MotUI 3
+# gates: pytest, pyright, import contracts, API/semantic snapshots, benchmarks,
+# growth probe, wheel builds and the external demo smoke tests.
 
 name: ci
 
@@ -43,8 +39,6 @@ jobs:
       - name: ruff
         run: uv run ruff check .
 
-      - name: ruff -- the PixelCanvas adapter (widgets tree still on the ratchet)
-        run: uv run ruff check src/motui/widgets/pixel_canvas.py tests/widgets/test_pixel_canvas.py --config "exclude=[]"
 
       - name: pyright
         run: uv run pyright

@@ -58,10 +58,9 @@ motui-demo = { path = "demo", editable = true }
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/motui"]
-exclude = ["src/motui/demo/**", "src/motui/__main__.py"]
 
 [tool.hatch.build.targets.sdist]
-exclude = ["/specs", "/src/motui/demo", "/src/motui/__main__.py"]
+exclude = ["/specs"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
@@ -71,8 +70,7 @@ testpaths = ["tests"]
 [tool.ruff]
 line-length = 100
 target-version = "py312"
-# The 2.1.2 lint wave removed the widget/app/test tree excludes; only the
-# historical spec probes stay out of the check (they are not shipped source).
+# Historical specification probes are not shipped source.
 exclude = ["specs", "dist"]
 
 [tool.ruff.lint]
@@ -80,19 +78,15 @@ select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
 
 [tool.ruff.lint.per-file-ignores]
 # Narrow, intentional exceptions only.
-"src/motui/kernel/text.py" = ["E501"]  # generated Unicode mark ranges
-"src/motui/kernel/theme.py" = ["RUF009"]  # frozen Style tokens are values, not factories
-"src/motui/kernel/cell.py" = ["RUF009"]
-"src/motui/kernel/glyphs.py" = ["RUF009"]
 "src/motui/core/text.py" = ["E501"]  # generated Unicode mark ranges
 "src/motui/core/theme.py" = ["RUF009"]  # frozen Style tokens are values, not factories
 "src/motui/core/glyphs.py" = ["RUF009"]
 "src/motui/render/surface.py" = ["RUF009"]
-"src/motui/kernel/selection.py" = ["B008"]  # public default Style(reverse=True)
-"tools/framebench.py" = ["E402", "F401"]  # sys.path bootstrap and the probe import
+"tools/framebench.py" = ["E402"]  # sys.path bootstrap before probe imports
 
 [tool.pyright]
 include = [
+    "src/motui/__init__.py",
     "src/motui/core",
     "src/motui/state",
     "src/motui/scene",
@@ -100,85 +94,16 @@ include = [
     "src/motui/interaction",
     "src/motui/runtime",
     "src/motui/components",
-    "src/motui/kernel",
-    "src/motui/pixel",
     "src/motui/testing",
-    "src/motui/widgets/pixel_canvas.py",
+    "demo/src/motui_demo",
     "tools",
 ]
-# The benchmark tool is a pinned file; its wave is later.
-ignore = ["tools/framebench.py"]
-# The migrated 1.x kernel code is checked at basic; W0b's strict files stay
-# strict, and W2/W3 tighten the migrated modules as they rewrite them.
-typeCheckingMode = "basic"
-strict = [
-    "src/motui/core",
-    "src/motui/state",
-    "src/motui/scene",
-    "src/motui/interaction",
-    "src/motui/runtime",
-    "src/motui/components",
-    "src/motui/kernel/geom.py",
-    "src/motui/pixel",
-    "src/motui/testing",
-    "tools/api.py",
-    "tools/growth.py",
-]
+typeCheckingMode = "strict"
 pythonVersion = "3.12"
 
 [tool.importlinter]
 root_package = "motui"
 include_external_packages = true
-
-[[tool.importlinter.contracts]]
-name = "kernel has no I/O"
-type = "forbidden"
-source_modules = ["motui.kernel"]
-forbidden_modules = [
-    "os",
-    "sys",
-    "io",
-    "ctypes",
-    "termios",
-    "tty",
-    "select",
-    "asyncio",
-]
-
-[[tool.importlinter.contracts]]
-name = "kernel is a leaf"
-type = "forbidden"
-source_modules = ["motui.kernel"]
-forbidden_modules = [
-    "motui.pixel",
-    "motui.widgets",
-    "motui.app",
-    "motui.terminal",
-    "motui.testing",
-]
-
-[[tool.importlinter.contracts]]
-name = "pixel depends only on the kernel"
-type = "forbidden"
-source_modules = ["motui.pixel"]
-forbidden_modules = [
-    "motui.widgets",
-    "motui.app",
-    "motui.terminal",
-    "motui.testing",
-]
-
-[[tool.importlinter.contracts]]
-name = "widgets may not import terminal or app"
-type = "forbidden"
-source_modules = ["motui.widgets"]
-forbidden_modules = ["motui.terminal", "motui.app"]
-
-[[tool.importlinter.contracts]]
-name = "terminal may not import widgets, app or pixel"
-type = "forbidden"
-source_modules = ["motui.terminal"]
-forbidden_modules = ["motui.widgets", "motui.app", "motui.pixel"]
 
 [[tool.importlinter.contracts]]
 name = "core has no I/O"
@@ -203,10 +128,9 @@ forbidden_modules = [
     "motui.state",
     "motui.scene",
     "motui.render",
-    "motui.widgets",
+    "motui.components",
     "motui.interaction",
     "motui.runtime",
-    "motui.terminal",
     "motui.testing",
 ]
 
@@ -217,10 +141,9 @@ source_modules = ["motui.state"]
 forbidden_modules = [
     "motui.scene",
     "motui.render",
-    "motui.widgets",
+    "motui.components",
     "motui.interaction",
     "motui.runtime",
-    "motui.terminal",
     "motui.testing",
 ]
 
@@ -230,10 +153,9 @@ type = "forbidden"
 source_modules = ["motui.scene"]
 forbidden_modules = [
     "motui.render",
-    "motui.widgets",
+    "motui.components",
     "motui.interaction",
     "motui.runtime",
-    "motui.terminal",
     "motui.testing",
 ]
 
@@ -242,21 +164,20 @@ name = "render depends only on core and scene"
 type = "forbidden"
 source_modules = ["motui.render"]
 forbidden_modules = [
-    "motui.widgets",
+    "motui.components",
     "motui.interaction",
     "motui.runtime",
-    "motui.terminal",
     "motui.testing",
 ]
 
 [[tool.importlinter.contracts]]
-name = "interaction depends only on core and scene"
+name = "interaction depends only on core, state and scene"
 type = "forbidden"
 source_modules = ["motui.interaction"]
 forbidden_modules = [
-    "motui.widgets",
+    "motui.render",
+    "motui.components",
     "motui.runtime",
-    "motui.terminal",
     "motui.testing",
 ]
 
@@ -264,8 +185,18 @@ forbidden_modules = [
 name = "components stay above the runtime boundary"
 type = "forbidden"
 source_modules = ["motui.components"]
-forbidden_modules = [
+forbidden_modules = ["motui.runtime", "motui.testing"]
+
+[[tool.importlinter.contracts]]
+name = "production never imports testing"
+type = "forbidden"
+source_modules = [
+    "motui.core",
+    "motui.state",
+    "motui.scene",
+    "motui.render",
+    "motui.components",
+    "motui.interaction",
     "motui.runtime",
-    "motui.terminal",
-    "motui.testing",
 ]
+forbidden_modules = ["motui.testing"]

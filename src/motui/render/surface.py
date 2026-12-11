@@ -1,4 +1,4 @@
-"""Cells, styled runs, rows and surfaces -- the 2.0 row model.
+"""Cells, styled runs, rows and surfaces for MotUI 3.
 
 All four are immutable values. Construction is the content door: control
 characters are deleted and tabs become one space, so content can never
@@ -16,10 +16,10 @@ from ..core.style import NONE, Style
 from ..core.text import (
     ELLIPSIS,
     WrapMode,
-    _cell_spans,
-    _normalize_tabs,
+    cell_spans,
     fit_text,
     index_pair_at_columns,
+    normalize_tabs,
     visible_width,
     wrap_spans,
 )
@@ -126,6 +126,10 @@ class Line:
 
     __slots__ = ("_segments", "_text", "_width")
 
+    _segments: tuple[Segment, ...]
+    _text: str | None
+    _width: int | None
+
     def __init__(self, segments: Iterable[Segment] = ()) -> None:
         object.__setattr__(self, "_segments", tuple(segments))
         # Derived caches: a line is a value, so its plain text and its width
@@ -177,7 +181,7 @@ class Line:
 
     # -- sizing ------------------------------------------------------------
 
-    def _fit(self, width: int) -> Line:
+    def fit(self, width: int) -> Line:
         """Truncate to ``width`` columns, marking the cut with ``…``; the marker
         inherits the last kept segment's style and payloads."""
         if width <= 0:
@@ -195,7 +199,7 @@ class Line:
                 kept.append(seg)
                 used += seg_w
                 continue
-            # Same measurement root as kernel.text.ellipsize_tail: cut the
+            # Same measurement root as core.text.ellipsize_tail: cut the
             # segment through fit_text so clusters that measure wider (or
             # narrower) than their characters cannot overflow the budget.
             piece = fit_text(seg.text, budget - used)
@@ -292,17 +296,17 @@ class Line:
             return base if base.width >= self.width else base.pad(self.width)
         return _paint_cells(top_cells, _line_cells(base))
 
-    # -- the 2.0 width vocabulary -----------------------------------------
+    # -- width vocabulary --------------------------------------------------
 
     def reflow(self, mode: WrapMode, width: int) -> list[Line]:
         """Lay this row out in ``width`` columns under ``mode``: WORD/CHAR wrap,
         ELLIPSIS cuts with ``…``, CLIP cuts hard, OVERFLOW returns the row."""
         if mode is WrapMode.WORD:
-            return [row._fit(width) for row in wrap_line(self, width)]
+            return [row.fit(width) for row in wrap_line(self, width)]
         if mode is WrapMode.CHAR:
-            return [row._fit(width) for row in _wrap_chars(self, width)]
+            return [row.fit(width) for row in _wrap_chars(self, width)]
         if mode is WrapMode.ELLIPSIS:
-            return [self._fit(width)]
+            return [self.fit(width)]
         if mode is WrapMode.CLIP:
             return [cut_line(self, 0, width)]
         if mode is WrapMode.OVERFLOW:
@@ -313,7 +317,7 @@ class Line:
         """The single-row form of :meth:`reflow`: its first row."""
         return self.reflow(mode, width)[0]
 
-    def _cut_width(self, width: int) -> Line:
+    def cut_width(self, width: int) -> Line:
         """A hard prefix no wider than ``width`` columns; a wide glyph that would
         straddle the edge is dropped."""
         if width < 0:
@@ -540,7 +544,7 @@ def _paint_narrow(top: Line, base: Line) -> Line | None:
 
 def _line_cells(line: Line) -> list[_CellRun]:
     """Decompose ``line`` into one :class:`_CellRun` per printing cell, using the
-    kernel's one cluster scanner."""
+    shared cluster scanner."""
     cells: list[_CellRun] = []
     for seg in line.segments:
         text = seg.text
@@ -556,7 +560,7 @@ def _line_cells(line: Line) -> list[_CellRun]:
         first = len(cells)
         pos = 0
         pending = ""
-        for start, end, width in _cell_spans(text):
+        for start, end, width in cell_spans(text):
             gap = text[pos:start]
             if len(cells) > first:
                 last = cells[-1]
@@ -671,7 +675,7 @@ def _paint_cells(top: list[_CellRun], base: list[_CellRun]) -> Line:
 def rest(row: Line, width: int, band: Style) -> Line:
     """Trim the row to ``width`` and lay ``band`` underneath; the ``NONE`` fast
     path leaves a resting row unchanged."""
-    fitted = row._fit(width)
+    fitted = row.fit(width)
     return fitted if band == NONE else fitted.fill(fitted.width, band)
 
 
@@ -706,7 +710,7 @@ def slice_line(line: Line, start: int, end: int) -> Line:
         if piece:
             out.append(
                 Segment(
-                    _normalize_tabs(piece),
+                    normalize_tabs(piece),
                     seg.style,
                     link=seg.link,
                     action=seg.action,
@@ -726,13 +730,13 @@ def cut_line(line: Line, start: int, end: int) -> Line:
 
 def wrap_line(line: Line, width: int) -> list[Line]:
     """Word-aware wrap into rows of at most ``width`` columns, sharing the break
-    rule with :func:`motui.kernel.text.wrap_text`."""
+    rule with :func:`motui.core.text.wrap_text`."""
     if width <= 0:
         return [Line()]
     text = line.text
     if text == "":
         return [Line()]
-    text = _normalize_tabs(text)
+    text = normalize_tabs(text)
     return [slice_line(line, s, e) for s, e in wrap_spans(text, width)]
 
 
@@ -746,7 +750,7 @@ def _wrap_chars(line: Line, width: int) -> list[Line]:
     spans: list[tuple[int, int]] = []
     start = 0
     used = 0
-    for cell_start, _cell_end, cell_width in _cell_spans(text):
+    for cell_start, _cell_end, cell_width in cell_spans(text):
         if used and used + cell_width > width:
             spans.append((start, cell_start))
             start = cell_start
@@ -859,9 +863,9 @@ class Surface:
         if width < 0:
             raise ValueError(f"surface width must not be negative, got {width}")
         if pad:
-            normalized = tuple(row._cut_width(width).pad(width) for row in rows)
+            normalized = tuple(row.cut_width(width).pad(width) for row in rows)
         else:
-            normalized = tuple(row._cut_width(width) for row in rows)
+            normalized = tuple(row.cut_width(width) for row in rows)
         return cls(width=width, rows=normalized)
 
     @classmethod

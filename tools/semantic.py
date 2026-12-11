@@ -1,73 +1,29 @@
-"""Semantic golden frames: one snapshot per showcase scene.
-
-Run it from the repository root::
-
-    uv run python tools/semantic.py            # the gate's line: --check
-    uv run python tools/semantic.py --check    # compare tests/golden/semantic
-    uv run python tools/semantic.py --update   # re-record every scene
-    uv run python tools/semantic.py --check --snapshot DIR   # another set
-
-The tool pins what a terminal would *show* for each of the nine showcase
-scenes (``splash``, ``menu``, ``components``, ``layout``, ``motion``,
-``dashboard``, ``terminal``, ``themes``, ``gallery``): the bytes
-``scene_output`` paints go through
-:class:`~motui.testing.emulator.Emulator`, which rebuilds
-the cell grid, and each row is written as its text plus the styled runs
-over it.  A change that only reorders escapes stays green; a change in
-glyphs, SGR attributes, OSC 8 links or the cursor anchor moves the snapshot.
-
-``scene_output`` is the production painter path at the scene registry's
-preview phase: a fresh headless runtime, ``fill(Showcase)`` and one
-``paint`` -- no event pump, no clock, no terminal.  The same path
-``python -m motui --pages`` renders as text, so the scene snapshots and
-the page dump describe one frame.
-
-Format, one LF-terminated file per scene::
-
-    # <scene> <width>x<height> cursor=<x>,<y>
-    <row text>\\t<runs>
-    ...
-
-``row text`` is the row's cells concatenated and right-stripped (a
-double-width glyph's placeholder contributes nothing); ``runs`` covers the
-columns whose style is not the default style, as inclusive zero-based
-``start-end:<sgrhex>[:L<link>]`` pieces joined with ``|``, or ``-`` when the
-whole row is default.  ``sgrhex`` is ``Style.prefix()`` encoded as UTF-8 and
-hexed, so the key is the exact SGR bytes without depending on ``repr``; a
-link is appended as its ``repr`` (quotes included) and breaks a run when it
-changes.  The cursor is the emulator's zero-based final position.
-
-Re-record with ``--update`` only for an intended change; ``--check``
-compares bytes.  The one accepted other spelling is the exact ``LF -> CRLF``
-conversion a Windows checkout makes (this repository has no line-ending
-attributes).  Missing, extra and changed files all fail.
-"""
+"""Semantic golden frames for the external MotUI 3 Signal Lab demo."""
 
 from __future__ import annotations
 
+import argparse
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "demo" / "src"))
 
-from motui.demo import SCENES, scene_output  # noqa: E402
-from motui.kernel.style import Style  # noqa: E402
+from motui_demo.showcase import SCENES, Showcase  # noqa: E402
+
+from motui.render import Cell  # noqa: E402
+from motui.runtime import Application, HeadlessScreen, TerminalOptions  # noqa: E402
+from motui.runtime.render import sgr_prefix  # noqa: E402
 from motui.testing import Emulator  # noqa: E402
 
-#: The geometry every scene snapshot records.
 WIDTH = 100
 HEIGHT = 30
-
-#: Where the semantic snapshots live: one ``<scene>.txt`` per scene.
 GOLDEN = ROOT / "tests" / "golden" / "semantic"
-
-#: The style of a cell no run has touched; a run is everything else.
-_DEFAULT_STYLE = Style()
 
 
 def scene_name(name: str) -> str:
-    """The file name of one scene's semantic frame."""
     return f"{name}.txt"
 
 
@@ -77,30 +33,28 @@ def frame(
     height: int = HEIGHT,
     phase: int | None = None,
 ) -> Emulator:
-    """Emulate one scene's painted bytes on a ``width`` x ``height`` grid."""
-    emulator = Emulator(width, height)
-    emulator.feed(
-        scene_output(name, width=width, height=height, phase=phase)
+    screen = HeadlessScreen(width, height)
+    app = Application(
+        Showcase(name, phase=phase or 0),
+        terminal=TerminalOptions(screen=screen, sync=False),
     )
+    app.render_now(width, height)
+    emulator = Emulator(width, height)
+    emulator.feed(screen.output)
     return emulator
 
 
 def _run(start: int, end: int, sgrhex: str, link: str | None) -> str:
-    """One run: inclusive column span, SGR hex and, when present, the link."""
     piece = f"{start}-{end}:{sgrhex}"
     return piece if link is None else f"{piece}:L{link!r}"
 
 
-def _runs(row) -> str:
-    """The row's non-default styled runs, as ``|``-joined ``start-end:...``."""
+def _runs(row: Sequence[Cell]) -> str:
     pieces: list[str] = []
     start = -1
     current: tuple[str, str | None] | None = None
     for column, cell in enumerate(row):
-        if cell.style == _DEFAULT_STYLE:
-            key = None
-        else:
-            key = (cell.style.prefix().encode("utf-8").hex(), cell.link)
+        key = (sgr_prefix(cell.style).encode("utf-8").hex(), cell.link)
         if key != current:
             if current is not None:
                 pieces.append(_run(start, column - 1, *current))
@@ -117,7 +71,6 @@ def snapshot(
     height: int = HEIGHT,
     phase: int | None = None,
 ) -> str:
-    """One scene's semantic frame: the cursor header, then text and runs."""
     emulator = frame(name, width, height, phase)
     cursor = emulator.cursor
     lines = [f"# {name} {width}x{height} cursor={cursor.x},{cursor.y}"]
@@ -128,17 +81,10 @@ def snapshot(
 
 
 def matches(recorded: bytes, expected: bytes) -> bool:
-    """Whether a snapshot's bytes are the record -- LF, or a checkout's CRLF."""
     return recorded == expected or recorded == expected.replace(b"\n", b"\r\n")
 
 
 def check(directory: Path | None = None) -> list[str]:
-    """Compare every scene against its file; one line per problem, sorted.
-
-    ``"<name>: missing"`` for a scene with no file, ``"<name>: differs"``
-    (:func:`matches`) for one that moved, ``"<name>: extra"`` for a file no
-    scene owns.  An empty list is the gate's pass.
-    """
     where = GOLDEN if directory is None else directory
     problems: list[str] = []
     expected: dict[str, bytes] = {}
@@ -158,7 +104,6 @@ def check(directory: Path | None = None) -> list[str]:
 
 
 def update(directory: Path | None = None) -> None:
-    """Record every scene afresh: one LF-terminated file per scene."""
     where = GOLDEN if directory is None else directory
     where.mkdir(parents=True, exist_ok=True)
     for name in SCENES:
@@ -168,33 +113,17 @@ def update(directory: Path | None = None) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """``--check`` (the default) or ``--update``, plus ``--snapshot DIR``."""
-    args = sys.argv[1:] if argv is None else list(argv)
-    mode = "--check"
-    taken = False
-    where = GOLDEN
-    index = 0
-    while index < len(args):
-        arg = args[index]
-        if arg in ("--check", "--update"):
-            if taken:
-                print(f"usage: python {Path(sys.argv[0]).name} "
-                      "[--check | --update] [--snapshot DIR]")
-                return 2
-            mode, taken = arg, True
-            index += 1
-        elif arg == "--snapshot" and index + 1 < len(args):
-            where = Path(args[index + 1])
-            index += 2
-        else:
-            print(f"usage: python {Path(sys.argv[0]).name} "
-                  "[--check | --update] [--snapshot DIR]")
-            return 2
-    if mode == "--update":
-        update(where)
-        print(f"semantic: recorded {len(SCENES)} scenes into {where}")
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true", default=True)
+    mode.add_argument("--update", action="store_true")
+    parser.add_argument("--snapshot", type=Path, default=GOLDEN)
+    args = parser.parse_args(argv)
+    if args.update:
+        update(args.snapshot)
+        print(f"semantic: recorded {len(SCENES)} scenes into {args.snapshot}")
         return 0
-    problems = check(where)
+    problems = check(args.snapshot)
     for problem in problems:
         print(f"semantic: {problem}")
     if problems:

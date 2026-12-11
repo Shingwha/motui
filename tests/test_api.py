@@ -12,11 +12,13 @@ import importlib
 
 FACADES = (
     "motui",
-    "motui.kernel",
-    "motui.pixel",
-    "motui.terminal",
-    "motui.widgets",
-    "motui.app",
+    "motui.core",
+    "motui.state",
+    "motui.scene",
+    "motui.render",
+    "motui.components",
+    "motui.interaction",
+    "motui.runtime",
     "motui.testing",
 )
 

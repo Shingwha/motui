@@ -15,10 +15,12 @@ from wcwidth import wcswidth, wcwidth
 __all__ = [
     "ELLIPSIS",
     "WrapMode",
+    "cell_spans",
     "ellipsize_tail",
     "fit_text",
     "index_bounds_at_columns",
     "index_pair_at_columns",
+    "normalize_tabs",
     "visible_width",
     "wrap_spans",
     "wrap_text",
@@ -43,7 +45,7 @@ TAB_WIDTH = 1
 ELLIPSIS = "…"
 
 
-def _normalize_tabs(text: str) -> str:
+def normalize_tabs(text: str) -> str:
     """Every tab becomes one space: length-preserving, with no tab stops."""
     return text.replace("\t", " ")
 
@@ -165,7 +167,7 @@ def _char_width(cell: str) -> int:
     return width
 
 
-def _cell_spans(text: str) -> Iterator[tuple[int, int, int]]:
+def cell_spans(text: str) -> Iterator[tuple[int, int, int]]:
     """Yield ``(start, end, width)`` for every printing cell; the toolkit's
     one cluster scanner shared by measure, wrap and cut."""
     i = 0
@@ -238,7 +240,7 @@ def visible_width(text: str) -> int:
         width = wcswidth(text)
         if width >= 0:
             return width
-    return sum(cell_width for _start, _end, cell_width in _cell_spans(text))
+    return sum(cell_width for _start, _end, cell_width in cell_spans(text))
 
 
 def index_pair_at_columns(text: str, first: int, second: int) -> tuple[int, int]:
@@ -309,7 +311,7 @@ def index_bounds_at_columns(text: str, *columns: int) -> tuple[int, ...]:
         # resolved there is the very cluster the measure counts, snapped
         # down to its start and never halved.
         end = _ascii_run_head(text, at + 1)
-        for start, _cell_end, width in _cell_spans(text[at:end]):
+        for start, _cell_end, width in cell_spans(text[at:end]):
             while index < count and pending[index] < used + width:
                 bounds[pending[index]] = at + start
                 index += 1
@@ -439,7 +441,7 @@ def _wrap_spans_kept(text: str, width: int) -> list[tuple[int, int]]:
     start = 0  # the row's first character
     used = 0  # the row's display width so far
     last_space = -1  # the last space cell inside the row, -1 when none
-    for cell_start, cell_end, cell_width in _cell_spans(text):
+    for cell_start, cell_end, cell_width in cell_spans(text):
         if used and used + cell_width > width:
             cut = cell_start
             if (
@@ -475,6 +477,6 @@ def wrap_text(text: str, width: int) -> list[str]:
     """Word-aware wrap of ``text`` into rows of at most ``width`` columns."""
     if width <= 0 or text == "":
         return [""]
-    text = _normalize_tabs(text)
+    text = normalize_tabs(text)
     return [text[s:e] for s, e in wrap_spans(text, width)]
 
