@@ -20,6 +20,7 @@ __all__ = [
     "fit_text",
     "index_bounds_at_columns",
     "index_pair_at_columns",
+    "is_single_width_text",
     "normalize_tabs",
     "visible_width",
     "wrap_spans",
@@ -225,6 +226,17 @@ def cell_spans(text: str) -> Iterator[tuple[int, int, int]]:
 
 
 @lru_cache(maxsize=4096)
+def is_single_width_text(text: str) -> bool:
+    """Whether every code point in ``text`` occupies exactly one display cell.
+
+    This is a fast path for ASCII and width-safe structural glyph runs.  It is
+    false for combining sequences, ZWJ clusters, and wide glyphs, so callers
+    must fall back to :func:`cell_spans` when it returns ``False``.
+    """
+    return wcswidth(text) == len(text)
+
+
+@lru_cache(maxsize=4096)
 def visible_width(text: str) -> int:
     """Display width of ``text`` in terminal columns, measured by grapheme
     cluster.
@@ -396,18 +408,13 @@ def wrap_spans(
             if word_w <= width:
                 line_start, line_end, line_w, pending = i, j, word_w, 0
             else:
-                # Hard-break the over-long word; the row starts empty.
-                piece_start = i
-                piece_w = 0
-                k = i
-                while k < j:
-                    cw = visible_width(text[k])
-                    if piece_w and piece_w + cw > width:
-                        spans.append((piece_start, k))
-                        piece_start, piece_w = k, 0
-                    piece_w += cw
-                    k += 1
-                line_start, line_end, line_w, pending = piece_start, j, piece_w, 0
+                # Hard-break the over-long word at whole cluster boundaries.
+                pieces = _hard_break_word(text, i, j, width)
+                spans.extend(pieces[:-1])
+                piece_start, piece_end = pieces[-1]
+                line_start, line_end = piece_start, piece_end
+                line_w = visible_width(text[piece_start:piece_end])
+                pending = 0
         elif line_w + pending + word_w <= width:
             line_end, line_w, pending = j, line_w + pending + word_w, 0
         elif word_w <= width:
@@ -415,23 +422,33 @@ def wrap_spans(
             line_start, line_end, line_w, pending = i, j, word_w, 0
         else:
             spans.append((line_start, line_end))
-            piece_start = i
-            piece_w = 0
-            k = i
-            while k < j:
-                cw = visible_width(text[k])
-                if piece_w and piece_w + cw > width:
-                    spans.append((piece_start, k))
-                    piece_start, piece_w = k, 0
-                piece_w += cw
-                k += 1
-            line_start, line_end, line_w, pending = piece_start, j, piece_w, 0
+            pieces = _hard_break_word(text, i, j, width)
+            spans.extend(pieces[:-1])
+            piece_start, piece_end = pieces[-1]
+            line_start, line_end = piece_start, piece_end
+            line_w = visible_width(text[piece_start:piece_end])
+            pending = 0
         i = j
     if line_start < 0:
         spans.append((0, 0))
     else:
         spans.append((line_start, line_end))
     return spans
+
+
+def _hard_break_word(text: str, start: int, end: int, width: int) -> list[tuple[int, int]]:
+    """Split one over-long word without dividing any printing cluster."""
+    pieces: list[tuple[int, int]] = []
+    piece_start = start
+    used = 0
+    for cell_start, _cell_end, cell_width in cell_spans(text[start:end]):
+        absolute_start = start + cell_start
+        if used and used + cell_width > width:
+            pieces.append((piece_start, absolute_start))
+            piece_start, used = absolute_start, 0
+        used += cell_width
+    pieces.append((piece_start, end))
+    return pieces
 
 
 def _wrap_spans_kept(text: str, width: int) -> list[tuple[int, int]]:

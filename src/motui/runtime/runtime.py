@@ -14,6 +14,7 @@ from ..interaction import (
     DragController,
     EventRouter,
     FocusManager,
+    FocusScope,
     KeyContextStack,
     OverlayStack,
     Pointer,
@@ -26,6 +27,9 @@ from .screen import MouseMode, TerminalOptions
 from .terminal import Terminal
 
 __all__ = ["Application", "Session", "Timer"]
+
+#: With no timer to wake the loop, poll for terminal resizes this often.
+_SIZE_POLL_INTERVAL = 0.25
 
 
 @dataclass
@@ -134,6 +138,7 @@ class Application:
     ) -> None:
         self.scene = Scene(root)
         self.session = Session(throttle=throttle)
+        self.scene.on_invalidate = self.session.request_render
         self.renderer = Renderer()
         self.painter = Painter()
         self.terminal = Terminal(terminal) if terminal is not None else None
@@ -145,6 +150,7 @@ class Application:
         self.overlays = OverlayStack()
         self.keys = KeyContextStack()
         self.focus = FocusManager()
+        self._auto_focus_scope: FocusScope | None = None
         self.pointer = Pointer()
         self.drag = DragController()
         self.commands = CommandRegistry()
@@ -157,9 +163,20 @@ class Application:
         )
 
     def set_root(self, root: Component) -> None:
-        self.scene.root = root
-        self.scene.tree = None
+        self.scene.set_root(root)
+        if self._auto_focus_scope is not None:
+            self.focus.remove(self._auto_focus_scope)
+        self._auto_focus_scope = None
         self.session.request_render()
+
+    def _ensure_default_focus(self) -> None:
+        if self.focus.scopes:
+            return
+        from ..interaction.interaction import iter_focus_targets
+
+        scope = FocusScope(iter_focus_targets(self.scene.root))
+        self.focus.push(scope)
+        self._auto_focus_scope = scope
 
     def _size(self) -> tuple[int, int]:
         if self.terminal is None:
@@ -169,6 +186,7 @@ class Application:
 
     def render_surface(self, width: int | None = None, height: int | None = None) -> Surface:
         """Lay out and render the current scene without writing terminal bytes."""
+        self._ensure_default_focus()
         default_width, default_height = self._size()
         width = default_width if width is None else width
         height = default_height if height is None else height
@@ -199,12 +217,17 @@ class Application:
         return consumed
 
     def every(self, period: float, callback: Callable[[], object]) -> Timer:
-        return self.session.every(period, callback)
+        def tick() -> object:
+            result = callback()
+            self.session.request_render()
+            return result
+
+        return self.session.every(period, tick)
 
     def animation(self, hz: float, callback: Callable[[], object]) -> Timer:
         if hz <= 0:
             raise ValueError("animation rate must be positive")
-        return self.session.every(1.0 / hz, callback)
+        return self.every(1.0 / hz, callback)
 
     def quit(self) -> None:
         self.session.stop()
@@ -232,36 +255,47 @@ class Application:
         terminal.enter()
         self._terminal_painter.reset() if self._terminal_painter is not None else None
         read_task: asyncio.Task[Event | None] | None = None
+        last_size = terminal.screen.size
         try:
             self.on_start()
             while not self.session.stopped:
                 if self.session.dirty:
                     self.render_now()
                 delay = self.session.next_delay()
+                wait = _SIZE_POLL_INTERVAL if delay is None else min(delay, _SIZE_POLL_INTERVAL)
                 if read_task is None:
                     read_task = asyncio.create_task(terminal.read_event())
-                if delay is None:
-                    event = await read_task
-                    read_task = None
-                else:
-                    done, _pending = await asyncio.wait({read_task}, timeout=delay)
-                    if not done:
+                done, _pending = await asyncio.wait({read_task}, timeout=wait)
+                if not done:
+                    terminal.refresh_size()
+                    size = terminal.screen.size
+                    if size != last_size:
+                        last_size = size
+                        self.session.request_render()
+                    remaining = self.session.next_delay()
+                    if delay is not None and remaining is not None and remaining <= 0:
                         self.session.tick(self.session.clock())
-                        continue
-                    event = read_task.result()
-                    read_task = None
+                    continue
+                event = read_task.result()
+                read_task = None
                 if event is None:
                     break
                 self.dispatch(event)
         finally:
-            if read_task is not None:
-                read_task.cancel()
-                with contextlib.suppress(asyncio.CancelledError):
-                    await read_task
-            self.on_stop()
-            if source is not None:
-                source.close()
-            terminal.leave()
+            try:
+                if read_task is not None:
+                    read_task.cancel()
+                    with contextlib.suppress(asyncio.CancelledError):
+                        await read_task
+            finally:
+                try:
+                    self.on_stop()
+                finally:
+                    try:
+                        if source is not None:
+                            source.close()
+                    finally:
+                        terminal.leave()
 
     def run(self) -> None:
         """Synchronous entry point; Ctrl+C exits quietly."""

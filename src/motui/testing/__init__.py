@@ -53,6 +53,11 @@ class HeadlessApp:
         self.render()
         return consumed
 
+    def advance(self, dt: float) -> str:
+        """Advance virtual time, render, and return the visible terminal text."""
+        self.app.session.advance(dt)
+        return self.render()
+
     def text(self) -> str:
         """Return the current visible terminal text."""
         return self.emulator.text()
@@ -81,10 +86,14 @@ def snapshot(
     width: int | None = None,
     height: int | None = None,
 ) -> str:
-    """Render a plain-text snapshot without writing terminal bytes."""
+    """Render a deterministic plain-text snapshot without writing terminal bytes."""
     if isinstance(app, HeadlessApp):
-        return app.render()
-    surface = app.render_surface(width, height)
+        surface = app.app.render_surface(
+            app.screen.width if width is None else width,
+            app.screen.height if height is None else height,
+        )
+    else:
+        surface = app.render_surface(width, height)
     lines = [row.text.rstrip() for row in surface.rows]
     while lines and not lines[-1]:
         lines.pop()

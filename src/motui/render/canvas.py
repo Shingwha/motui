@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import TYPE_CHECKING, Protocol
 
-from ..core import Pos, Rect, Style, visible_width
+from ..core import Pos, Rect, Style, cell_spans, is_single_width_text, visible_width
 from ..core.style import NONE
 from .surface import Line, Segment, Surface, sanitize_text
 
@@ -112,13 +112,54 @@ class Canvas:
         links = self._links[y]
         actions = self._actions[y]
         left, right = self.clip_rect.x, self.clip_rect.right
-        for char in text:
-            width = 1 if ord(char) < 0x80 else visible_width(char)
+
+        def erase(column: int) -> None:
+            chars[column] = " "
+            styles[column] = NONE
+            links[column] = None
+            actions[column] = None
+
+        spans = (
+            ((index, index + 1, 1) for index in range(len(text)))
+            if text.isascii() or is_single_width_text(text)
+            else cell_spans(text)
+        )
+        for cell_start, cell_end, width in spans:
             if width <= 0:
                 continue
-            if x < left or x + width > right:
+            if x + width <= left:
+                x += width
+                continue
+            if x < left:
+                # The cluster crosses the left clip edge; drop it whole.
+                x += width
+                continue
+            if x + width > right:
                 return
-            chars[x] = char
+            # Erase any old wide glyph intersected by the new cluster, including
+            # a lead whose continuation is the first overwritten column.
+            for column in range(x, x + width):
+                if chars[column] == "":
+                    lead = column
+                    while lead > 0 and chars[lead - 1] == "":
+                        lead -= 1
+                    if lead > 0:
+                        lead -= 1  # the non-empty lead before its continuations
+                    if lead < left:
+                        return  # replacing half a glyph would damage outside the clip
+                    old_width = visible_width(chars[lead])
+                    if lead + old_width > right:
+                        return
+                    for old_column in range(max(left, lead), min(right, lead + old_width)):
+                        erase(old_column)
+                elif not chars[column].isascii():
+                    old_width = visible_width(chars[column])
+                    if old_width > 1:
+                        if column + old_width > right:
+                            return
+                        for old_column in range(column, min(column + old_width, right)):
+                            erase(old_column)
+            chars[x] = text[cell_start:cell_end]
             styles[x] = style
             links[x] = link
             actions[x] = action
@@ -130,17 +171,60 @@ class Canvas:
             x += width
 
     def fill(self, rect: Rect, style: Style | None = None) -> None:
-        """Fill the clipped intersection of ``rect``."""
+        """Fill the clipped intersection of ``rect`` without splitting wide cells."""
         style = style or NONE
         area = self.clip_rect.intersect(rect)
         width = area.width
         if width <= 0:
             return
+        left, right = self.clip_rect.x, self.clip_rect.right
+
+        def wide_lead(chars: list[str], column: int) -> int | None:
+            if chars[column] == "":
+                lead = column
+                while lead > 0 and chars[lead - 1] == "":
+                    lead -= 1
+                return max(0, lead - 1)
+            if not chars[column].isascii() and visible_width(chars[column]) > 1:
+                return column
+            return None
+
+        # A clipped fill must not erase half of a glyph that crosses its edge.
+        full_width = area.x == left and area.right == right
+        if not full_width:
+            for y in range(area.y, area.bottom):
+                chars = self._chars[y]
+                for column in range(area.x, area.right):
+                    lead = wide_lead(chars, column)
+                    if lead is not None:
+                        old_width = visible_width(chars[lead])
+                        if lead < left or lead + old_width > right:
+                            return
+
+            for y in range(area.y, area.bottom):
+                chars = self._chars[y]
+                styles = self._styles[y]
+                links = self._links[y]
+                actions = self._actions[y]
+                for column in range(area.x, area.right):
+                    lead = wide_lead(chars, column)
+                    if lead is None:
+                        continue
+                    old_width = visible_width(chars[lead])
+                    for old_column in range(lead, min(self.width, lead + old_width)):
+                        chars[old_column] = " "
+                        styles[old_column] = NONE
+                        links[old_column] = None
+                        actions[old_column] = None
         for y in range(area.y, area.bottom):
-            self._chars[y][area.x : area.right] = [" "] * width
-            self._styles[y][area.x : area.right] = [style] * width
-            self._links[y][area.x : area.right] = [None] * width
-            self._actions[y][area.x : area.right] = [None] * width
+            chars = self._chars[y]
+            styles = self._styles[y]
+            links = self._links[y]
+            actions = self._actions[y]
+            chars[area.x : area.right] = [" "] * width
+            styles[area.x : area.right] = [style] * width
+            links[area.x : area.right] = [None] * width
+            actions[area.x : area.right] = [None] * width
 
     def surface(self) -> Surface:
         """Materialize the buffer as an immutable surface."""
@@ -164,7 +248,7 @@ class Renderer:
         scene: Scene | None = None,
     ) -> Surface:
         canvas = Canvas(width, height)
-        self._paint(tree.root, canvas)
+        self.paint_tree(tree.root, canvas)
         if overlays:
             if scene is None:
                 raise ValueError("overlay rendering requires a scene")
@@ -172,13 +256,23 @@ class Renderer:
                 overlay.paint(canvas, scene)
         return canvas.surface()
 
-    def _paint(self, box: LayoutBox, canvas: Canvas) -> None:
+    def paint_tree(self, box: LayoutBox, canvas: PaintTarget) -> None:
+        """Paint one retained box and its descendants exactly once.
+
+        Containers paint only their own chrome; child recursion belongs to the
+        renderer. Overlay compositions can call this method for a detached
+        panel tree without going through :meth:`render`.
+        """
         if box.rect.area == 0:
             return
         view = canvas.clip(box.clip_rect)
         box.node.paint(box, view)
         for child in box.children:
-            self._paint(child, view)
+            self.paint_tree(child, view)
+
+    def _paint(self, box: LayoutBox, canvas: Canvas) -> None:
+        """Backward-compatible internal alias for :meth:`paint_tree`."""
+        self.paint_tree(box, canvas)
 
 
 class Painter:

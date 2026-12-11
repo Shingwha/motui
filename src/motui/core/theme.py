@@ -7,6 +7,7 @@ constructors."""
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 
@@ -401,25 +402,27 @@ class Styles:
 class Theme:
     """Every semantic style the toolkit renders with, in ten role groups.
 
-    ``Theme()`` is the terminal-native default. Build variants with ``replace``
-    or the constructors, never by mutating.
+    ``Theme()`` restores the Ink & Signal dark defaults used by MotUI 2.x.
+    ``Theme.terminal()`` is the explicit quiet, terminal-native variant.
+    Build variants with ``replace`` or the constructors, never by mutating.
     """
 
-    text: TextStyles = field(default_factory=_terminal_text)
-    surfaces: SurfaceStyles = field(default_factory=_terminal_surfaces)
-    borders: BorderStyles = field(default_factory=_terminal_borders)
-    controls: ControlStyles = field(default_factory=_terminal_controls)
-    rows: RowStyles = field(default_factory=_terminal_rows)
-    status: StatusStyles = field(default_factory=_terminal_status)
-    content: ContentStyles = field(default_factory=_terminal_content)
-    chrome: ChromeStyles = field(default_factory=_terminal_chrome)
-    overlays: OverlayStyles = field(default_factory=_terminal_overlays)
-    syntax: SyntaxStyles = field(default_factory=_terminal_syntax)
+    text: TextStyles = field(default_factory=TextStyles)
+    surfaces: SurfaceStyles = field(default_factory=SurfaceStyles)
+    borders: BorderStyles = field(default_factory=BorderStyles)
+    controls: ControlStyles = field(default_factory=ControlStyles)
+    rows: RowStyles = field(default_factory=RowStyles)
+    status: StatusStyles = field(default_factory=StatusStyles)
+    content: ContentStyles = field(default_factory=ContentStyles)
+    chrome: ChromeStyles = field(default_factory=ChromeStyles)
+    overlays: OverlayStyles = field(default_factory=OverlayStyles)
+    syntax: SyntaxStyles = field(default_factory=SyntaxStyles)
 
     @property
     def version(self) -> int:
         """A deterministic cache version derived from the theme value."""
-        return hash(self)
+        digest = hashlib.blake2b(repr(self).encode("utf-8"), digest_size=8).digest()
+        return int.from_bytes(digest, "big")
 
     def group(self, name: str, styles: Styles | None = None) -> object:
         """The role group ``name``: the ``styles`` override when set, else this
@@ -427,12 +430,45 @@ class Theme:
         override = getattr(styles, name, None) if styles is not None else None
         return override if override is not None else getattr(self, name)
 
+    def resolve(self, styles: Styles | None = None) -> Theme:
+        """Return this theme with every non-``None`` role override applied."""
+        if styles is None:
+            return self
+        groups = {
+            name: group
+            for name in (
+                "text",
+                "surfaces",
+                "borders",
+                "controls",
+                "rows",
+                "status",
+                "content",
+                "chrome",
+                "overlays",
+                "syntax",
+            )
+            if (group := getattr(styles, name)) is not None
+        }
+        return replace(self, **groups) if groups else self
+
     # -- constructors ------------------------------------------------------
 
     @classmethod
     def terminal(cls) -> Theme:
-        """The terminal-native default: transparent surfaces and quiet roles."""
-        return cls()
+        """The explicit terminal-native theme: transparent and quiet."""
+        return cls(
+            text=_terminal_text(),
+            surfaces=_terminal_surfaces(),
+            borders=_terminal_borders(),
+            controls=_terminal_controls(),
+            rows=_terminal_rows(),
+            status=_terminal_status(),
+            content=_terminal_content(),
+            chrome=_terminal_chrome(),
+            overlays=_terminal_overlays(),
+            syntax=_terminal_syntax(),
+        )
 
     @classmethod
     def signal(cls) -> Theme:

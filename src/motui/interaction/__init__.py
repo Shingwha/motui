@@ -1,10 +1,13 @@
 """Commands, key contexts, focus, overlays, and event routing."""
 
 from .interaction import (
+    Activatable,
     Command,
     CommandRegistry,
     DragController,
+    Editable,
     EventRouter,
+    Focusable,
     FocusManager,
     FocusScope,
     KeyContext,
@@ -12,18 +15,27 @@ from .interaction import (
     Overlay,
     OverlayStack,
     Pointer,
+    Scrollable,
+    Selectable,
+    iter_focus_targets,
 )
 
 __all__ = [
+    "Activatable",
     "Command",
     "CommandRegistry",
     "DragController",
+    "Editable",
     "EventRouter",
     "FocusManager",
     "FocusScope",
+    "Focusable",
     "KeyContext",
     "KeyContextStack",
     "Overlay",
     "OverlayStack",
     "Pointer",
+    "Scrollable",
+    "Selectable",
+    "iter_focus_targets",
 ]

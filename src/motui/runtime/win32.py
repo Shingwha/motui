@@ -30,6 +30,9 @@ _ENABLE_VIRTUAL_TERMINAL_INPUT = 0x0200
 
 #: Ctrl is held (LEFT_CTRL_PRESSED | RIGHT_CTRL_PRESSED).
 _CTRL_PRESSED = 0x000C
+#: The remaining named modifier bits in dwControlKeyState.
+_ALT_PRESSED = 0x0003
+_SHIFT_PRESSED = 0x0010
 
 #: Virtual-key codes the console-record path maps (winuser.h).
 _VK_KEYS = {
@@ -196,19 +199,56 @@ def kernel32() -> ctypes.WinDLL:
     return api
 
 
+def _key_modifiers(ctrl: int) -> frozenset[str]:
+    modifiers: set[str] = set()
+    if ctrl & _CTRL_PRESSED:
+        modifiers.add("ctrl")
+    if ctrl & _ALT_PRESSED:
+        modifiers.add("alt")
+    if ctrl & _SHIFT_PRESSED:
+        modifiers.add("shift")
+    return frozenset(modifiers)
+
+
+def _modified_key(event: KeyEvent, modifiers: frozenset[str]) -> KeyEvent:
+    """Carry console modifiers on both named-key and character paths."""
+    modifiers = event.modifiers | modifiers
+    if not modifiers:
+        return event
+    base = event.key
+    prefixes = ("c-", "a-", "s-", "super-")
+    while base.startswith(prefixes):
+        base = base[len(next(prefix for prefix in prefixes if base.startswith(prefix))) :]
+    prefix = "".join(
+        chord_prefix
+        for modifier, chord_prefix in (
+            ("ctrl", "c-"),
+            ("alt", "a-"),
+            ("shift", "s-"),
+            ("super", "super-"),
+        )
+        if modifier in modifiers
+    )
+    key = prefix + base
+    if key == event.key and modifiers == event.modifiers:
+        return event
+    return replace(event, key=key, modifiers=modifiers)
+
+
 def _key_from_values(vk: int, char: str, ctrl: int) -> KeyEvent | None:
     """Map a record's virtual key, character and control state to a key when
     the record delivered no character."""
+    modifiers = _key_modifiers(ctrl)
     name = _VK_KEYS.get(vk)
     if name is not None:
-        return KeyEvent(name)
+        return _modified_key(KeyEvent(name), modifiers)
     code = ord(char) if char else 0
     if 0x01 <= code <= 0x1A:  # the console delivered the control byte
-        return KeyEvent(f"c-{chr(ord('a') + code - 1)}")
+        return _modified_key(KeyEvent(f"c-{chr(ord('a') + code - 1)}"), modifiers)
     if ctrl and ("a" <= char <= "z" or "A" <= char <= "Z"):
-        return KeyEvent(f"c-{char.lower()}")
+        return _modified_key(KeyEvent(f"c-{char.lower()}"), modifiers)
     if code >= 0x20 and not 0x7F <= code <= 0x9F:
-        return KeyEvent(char, char)
+        return _modified_key(KeyEvent(char, char), modifiers)
     return None
 
 
@@ -274,13 +314,18 @@ def console_record_events(
     if not down:
         return [], bits
     events: list[Event]
+    modifiers = _key_modifiers(ctrl)
     if char != "\x00":
-        events = decoder.feed(char.encode("utf-8"))
+        decoded = decoder.feed(char.encode("utf-8"))
+        events = [
+            _modified_key(event, modifiers) if isinstance(event, KeyEvent) else event
+            for event in decoded
+        ]
     else:
         key = _key_from_values(vk, char, ctrl)
         events = [] if key is None else [key]
         if not events and ctrl & _CTRL_PRESSED and 0x41 <= vk <= 0x5A:  # VK_A..VK_Z
-            events = [KeyEvent(f"c-{chr(vk + (ord('a') - ord('A')))}")]
+            events = [_modified_key(KeyEvent(f"c-{chr(vk + (ord('a') - ord('A')))}"), modifiers)]
     return _repeated(events, repeat), bits
 
 

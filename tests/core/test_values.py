@@ -54,14 +54,16 @@ def test_style_is_pure_frozen_and_mergeable() -> None:
         Color("#ffffff", ansi="chartreuse")
 
 
-def test_default_theme_is_terminal_native_and_signal_is_optional() -> None:
-    assert DEFAULT_THEME == Theme.terminal() == Theme()
+def test_default_theme_is_signal_and_terminal_is_a_distinct_opt_in() -> None:
+    assert DEFAULT_THEME == Theme() == Theme.signal() == Theme.dark()
+    assert Theme.terminal() != Theme()
     assert DEFAULT_THEME.surfaces.base == Style()
-    assert DEFAULT_THEME.surfaces.control == Style()
-    assert DEFAULT_THEME.controls.focus == Style(bold=True, underline=True)
+    assert DEFAULT_THEME.surfaces.control != Style()
+    assert DEFAULT_THEME.controls.focus == Style(bold=True, underline=True, reverse=True)
     assert Theme.signal() == Theme.dark()
     assert Theme.signal() != Theme.terminal()
-    assert Theme.terminal().version == Theme().version
+    assert Theme().version == Theme.signal().version
+    assert Theme().version != Theme.terminal().version
 
 
 def test_glyph_packs_are_distinct_and_width_safe() -> None:

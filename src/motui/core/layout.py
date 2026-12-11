@@ -83,3 +83,12 @@ class Measurement:
             and self.height >= constraints.min_height
             and (constraints.max_height is None or self.height <= constraints.max_height)
         )
+
+    def constrain(self, constraints: Constraints) -> Measurement:
+        """Clamp this preferred size to the offered constraint bounds."""
+        width = max(constraints.min_width, min(self.width, constraints.max_width))
+        height = self.height
+        if constraints.max_height is not None:
+            height = min(height, constraints.max_height)
+        height = max(constraints.min_height, height)
+        return Measurement(width=width, height=height)

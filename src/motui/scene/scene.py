@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, replace
 from typing import Protocol, runtime_checkable
 
 from ..core import Constraints, Measurement, Pos, Rect, Style
@@ -68,12 +69,13 @@ class Component(Protocol):
 class Node:
     """Concrete convenience base for identity, children, and dirty state."""
 
-    def __init__(self, id: str = "") -> None:
+    def __init__(self, id: str = "", *, on_invalidate: Callable[[], None] | None = None) -> None:
         self.id = id
         self.children: list[Component] = []
         self.parent: Node | None = None
         self.version = 0
         self.dirty = DirtyFlags()
+        self._on_invalidate = on_invalidate
 
     def add(self, child: Component) -> Component:
         self.children.append(child)
@@ -89,6 +91,12 @@ class Node:
         self.dirty.paint |= paint
         if self.parent is not None:
             self.parent.mark_dirty(measure=measure, arrange=arrange, paint=paint)
+        if self._on_invalidate is not None:
+            self._on_invalidate()
+
+    def bind_invalidate(self, callback: Callable[[], None] | None) -> None:
+        """Set the narrow invalidation sink called whenever this node is dirtied."""
+        self._on_invalidate = callback
 
     def bind(self, state: State[object], *, measure: bool = True, paint: bool = True) -> None:
         """Mark this node dirty when ``state`` changes."""
@@ -114,6 +122,8 @@ class Hit:
     node: Component
     box: LayoutBox
     pos: Pos
+    #: Components from the root through the direct parent, excluding ``node``.
+    ancestors: tuple[Component, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -157,20 +167,45 @@ class Scene:
         root = self.root.arrange(granted, c)
         self.generation += 1
         self.tree = LayoutTree(root=root, generation=self.generation)
+        self._bind_invalidation(root, self.on_invalidate)
         return self.tree
+
+    def on_invalidate(self) -> None:
+        """Narrow hook for hosts (the application requests a repaint here)."""
+
+    def set_root(self, root: Component) -> None:
+        """Replace the root and detach invalidation sinks from the old tree."""
+        if self.tree is not None:
+            self._bind_invalidation(self.tree.root, None)
+        self.root = root
+        self.tree = None
+
+    def _bind_invalidation(self, box: LayoutBox, callback: Callable[[], None] | None) -> None:
+        stack = [box]
+        while stack:
+            current = stack.pop()
+            node = (
+                current.node
+                if isinstance(current.node, Node)
+                else getattr(current.node, "node", None)
+            )
+            if isinstance(node, Node):
+                node.bind_invalidate(callback)
+            stack.extend(current.children)
 
     def hit_test(self, pos: Pos) -> Hit | None:
         """Hit test against the retained layout tree."""
         if self.tree is None:
             return None
 
-        def walk(box: LayoutBox) -> Hit | None:
+        def walk(box: LayoutBox, ancestors: tuple[Component, ...]) -> Hit | None:
             if not box.clip_rect.contains(pos):
                 return None
             for child in reversed(box.children):
-                hit = walk(child)
+                hit = walk(child, (*ancestors, box.node))
                 if hit is not None:
                     return hit
-            return box.node.hit_test(box, pos)
+            hit = box.node.hit_test(box, pos)
+            return replace(hit, ancestors=ancestors) if hit is not None else None
 
-        return walk(self.tree.root)
+        return walk(self.tree.root, ())

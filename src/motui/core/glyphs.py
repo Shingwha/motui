@@ -131,35 +131,46 @@ class Glyphs:
     """The structural mark vocabulary, one field per seat; the defaults are
     single-column and avoid Emoji presentation so row geometry holds."""
 
-    prompt: str = ">"
-    cursor: str = ">"
-    rail: str = "|"
-    fold_open: str = "v"
-    fold_closed: str = ">"
+    prompt: str = "❯"  # noqa: RUF001 - legacy prompt glyph
+    cursor: str = "→"
+    rail: str = "▌"
+    fold_open: str = "▾"
+    fold_closed: str = "▸"
     radio_off: str = "( )"
-    radio_on: str = "(*)"
+    radio_on: str = "(•)"
     check_off: str = "[ ]"
     check_on: str = "[x]"
     check_indeterminate: str = "[-]"
-    more_up: str = "^"
-    more_down: str = "v"
-    bar_full: str = "#"
-    bar_empty: str = "-"
-    slider_track: str = "-"
-    slider_thumb: str = "o"
-    horizontal_rule: str = "-"
-    vertical_rule: str = "|"
-    quote: str = "|"
-    separator: str = " | "
-    bullets: tuple[str, ...] = ("-",)
+    more_up: str = "↑"
+    more_down: str = "↓"
+    bar_full: str = "█"
+    bar_empty: str = "░"
+    slider_track: str = "━"
+    slider_thumb: str = "●"
+    horizontal_rule: str = "─"
+    vertical_rule: str = "│"
+    quote: str = "│"
+    separator: str = " · "
+    bullets: tuple[str, ...] = ("•", "◦", "▪")
     notice_info: str = "i"
-    notice_success: str = "+"
+    notice_success: str = "✓"
     notice_warn: str = "!"
-    notice_error: str = "x"
+    notice_error: str = "×"  # noqa: RUF001 - legacy notice glyph
     diff_add: str = "+"
     diff_remove: str = "-"
     diff_context: str = " "
-    spinner: tuple[str, ...] = ("-", "\\", "|", "/")
+    spinner: tuple[str, ...] = (
+        "⠋",
+        "⠙",
+        "⠹",
+        "⠸",
+        "⠼",
+        "⠴",
+        "⠦",
+        "⠧",
+        "⠇",
+        "⠏",
+    )
     box: Border = Border.square()
     grid: Border = Border.square()
 

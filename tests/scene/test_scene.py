@@ -15,7 +15,11 @@ class Box(Component):
     def measure(self, constraints: Constraints) -> Measurement:
         return Measurement(
             width=min(self.width, constraints.max_width),
-            height=min(self.height, constraints.max_height or self.height),
+            height=(
+                self.height
+                if constraints.max_height is None
+                else min(self.height, constraints.max_height)
+            ),
         )
 
     def arrange(self, rect: Rect, constraints: Constraints) -> LayoutBox:
@@ -52,3 +56,56 @@ def test_node_dirty_propagation_reaches_ancestors() -> None:
     assert child.version == 1
     assert parent.version == 3
     assert child.dirty.paint is True
+
+
+class ParentBox(Box):
+    def __init__(self, child: Box | None) -> None:
+        super().__init__("parent", 10, 5)
+        self.child = child
+
+    def arrange(self, rect: Rect, constraints: Constraints) -> LayoutBox:
+        children = () if self.child is None else (self.child.arrange(rect, constraints),)
+        return LayoutBox(self, rect, rect, rect, children, version=self.node.version)
+
+
+def test_hit_ancestors_run_from_root_to_direct_parent() -> None:
+    leaf = Box("leaf", 10, 5)
+    parent = ParentBox(leaf)
+    root = ParentBox(parent)
+    scene = Scene(root)
+    scene.layout(Rect(width=10, height=5))
+    hit = scene.hit_test(Pos(x=1, y=1))
+    assert hit is not None and hit.node is leaf
+    assert hit.ancestors == (root, parent)
+    parent.child = None
+    parent.node.mark_dirty()
+    scene.layout(Rect(width=10, height=5))
+    hit = scene.hit_test(Pos(x=1, y=1))
+    assert hit is not None and hit.node is parent
+    assert hit.ancestors == (root,)
+
+
+def test_scene_layout_binds_node_invalidation_and_set_root_detaches_it() -> None:
+    root = Box("root", 10, 5)
+    scene = Scene(root)
+    invalidations: list[None] = []
+    scene.on_invalidate = lambda: invalidations.append(None)
+    scene.layout(Rect(width=10, height=5))
+    root.node.mark_dirty()
+    assert invalidations == [None]
+    replacement = Box("replacement", 10, 5)
+    scene.set_root(replacement)
+    root.node.mark_dirty()
+    assert invalidations == [None]
+    scene.layout(Rect(width=10, height=5))
+    replacement.node.mark_dirty()
+    assert invalidations == [None, None]
+
+
+def test_node_accepts_a_constructor_invalidation_callback() -> None:
+    calls: list[None] = []
+    node = Node(on_invalidate=lambda: calls.append(None))
+    node.mark_dirty()
+    node.bind_invalidate(None)
+    node.mark_dirty()
+    assert calls == [None]

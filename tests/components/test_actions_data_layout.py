@@ -56,11 +56,11 @@ def test_list_selects_and_activates_items() -> None:
 def test_progress_bar_and_spinner_render_deterministically() -> None:
     progress = ProgressBar(State(0.5), width=4)
     surface = Renderer().render(Scene(progress).layout(Rect(width=4, height=1)), 4, 1)
-    assert surface.rows[0].text == "##--"
+    assert surface.rows[0].text == "██░░"
     spinner = Spinner("wait")
     spinner.advance()
     surface = Renderer().render(Scene(spinner).layout(Rect(width=8, height=1)), 8, 1)
-    assert surface.rows[0].text.startswith("\\")
+    assert surface.rows[0].text.startswith(spinner.frames[1])
 
 
 def test_stack_align_grid_and_spacer_arrange_children() -> None:
