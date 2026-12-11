@@ -26,7 +26,10 @@ class RichText:
 
     def measure(self, constraints: Constraints) -> Measurement:
         width = min(constraints.max_width, sum(visible_width(span.text) for span in self.spans))
-        return Measurement(width=width, height=1 if self.spans else 0)
+        return Measurement(
+            width=width,
+            height=0 if constraints.max_height == 0 else (1 if self.spans else 0),
+        ).constrain(constraints)
 
     def arrange(self, rect: Rect, constraints: Constraints) -> LayoutBox:
         return LayoutBox(self, rect, rect, rect, version=self.node.version)

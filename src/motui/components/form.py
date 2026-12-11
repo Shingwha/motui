@@ -7,13 +7,17 @@ from dataclasses import dataclass
 
 from ..core import (
     DEFAULT_THEME,
+    GLYPHS,
     Constraints,
+    Glyphs,
     KeyEvent,
     Measurement,
     Pos,
     Rect,
+    Styles,
     Theme,
 )
+from ..interaction import FocusScope
 from ..scene import Component, Hit, LayoutBox, Node, PaintTarget
 from ..state import State
 
@@ -74,12 +78,15 @@ class Form:
         on_submit: Callable[[dict[str, object]], None] | None = None,
         gap: int = 0,
         theme: Theme | None = None,
+        glyphs: Glyphs | None = None,
+        styles: Styles | None = None,
     ) -> None:
         self.model = FormModel(fields)
         self.on_submit = on_submit
         self.gap = max(0, gap)
         self.focused = False
-        self.theme = theme or DEFAULT_THEME
+        self.theme = (theme or DEFAULT_THEME).resolve(styles)
+        self.glyphs = glyphs or GLYPHS
         self.node = Node()
         self.model.index.subscribe(lambda _value: self.node.mark_dirty())
         self.model.errors.subscribe(lambda _value: self.node.mark_dirty())
@@ -89,8 +96,17 @@ class Form:
 
     @property
     def focus_targets(self) -> tuple[Component, ...]:
-        """Components a host may place in a :class:`FocusScope`."""
-        return tuple(field.component for field in self.model.fields)
+        """Enabled focusable children, in visual order."""
+        return tuple(
+            field.component
+            for field in self.model.fields
+            if getattr(field.component, "focusable", False)
+            and not getattr(field.component, "disabled", False)
+        )
+
+    def focus_scope(self) -> FocusScope:
+        """Build a scope for a :class:`FocusManager` without owning focus."""
+        return FocusScope(self.focus_targets)
 
     def measure(self, constraints: Constraints) -> Measurement:
         width = 0
@@ -110,8 +126,11 @@ class Form:
                 height += 1
         return Measurement(
             width=min(width, constraints.max_width),
-            height=min(height, constraints.max_height or height),
-        )
+            height=min(
+                height,
+                constraints.max_height if constraints.max_height is not None else height,
+            ),
+        ).constrain(constraints)
 
     def arrange(self, rect: Rect, constraints: Constraints) -> LayoutBox:
         errors = self.model.errors.get()
@@ -152,9 +171,12 @@ class Form:
         fields = self._fields()
         if not fields:
             return False
-        if event.key in ("tab", "down"):
+        # Tab belongs to the host FocusManager; never consume or emulate it here.
+        if event.key in ("tab", "s-tab"):
+            return False
+        if event.key == "down":
             return self.move(1)
-        if event.key in ("s-tab", "up"):
+        if event.key == "up":
             return self.move(-1)
         if event.key == "enter":
             self.submit()
@@ -172,7 +194,6 @@ class Form:
             if field.label:
                 canvas.write(Pos(x=box.rect.x, y=y), field.label, self.theme.content.accent)
                 y += 1
-            field.component.paint(child, canvas)
             y += child.rect.height
             if field.name in errors:
                 canvas.write(Pos(x=box.rect.x, y=y), errors[field.name], self.theme.status.danger)
