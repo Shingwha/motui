@@ -82,6 +82,7 @@ select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
 "src/motui/core/text.py" = ["E501"]  # generated Unicode mark ranges
 "src/motui/core/theme.py" = ["RUF009"]  # frozen Style tokens are values, not factories
 "src/motui/core/glyphs.py" = ["RUF009"]
+"src/motui/render/surface.py" = ["RUF009"]
 "src/motui/kernel/selection.py" = ["B008"]  # public default Style(reverse=True)
 "tools/framebench.py" = ["E402", "F401"]  # sys.path bootstrap and the probe import
 
@@ -89,6 +90,8 @@ select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
 include = [
     "src/motui/core",
     "src/motui/state",
+    "src/motui/scene",
+    "src/motui/render",
     "src/motui/kernel",
     "src/motui/pixel",
     "src/motui/testing",
@@ -103,6 +106,7 @@ typeCheckingMode = "basic"
 strict = [
     "src/motui/core",
     "src/motui/state",
+    "src/motui/scene",
     "src/motui/kernel/geom.py",
     "src/motui/pixel",
     "src/motui/testing",
@@ -202,6 +206,31 @@ source_modules = ["motui.state"]
 forbidden_modules = [
     "motui.scene",
     "motui.render",
+    "motui.widgets",
+    "motui.interaction",
+    "motui.runtime",
+    "motui.terminal",
+    "motui.testing",
+]
+
+[[tool.importlinter.contracts]]
+name = "scene depends only on core and state"
+type = "forbidden"
+source_modules = ["motui.scene"]
+forbidden_modules = [
+    "motui.render",
+    "motui.widgets",
+    "motui.interaction",
+    "motui.runtime",
+    "motui.terminal",
+    "motui.testing",
+]
+
+[[tool.importlinter.contracts]]
+name = "render depends only on core and scene"
+type = "forbidden"
+source_modules = ["motui.render"]
+forbidden_modules = [
     "motui.widgets",
     "motui.interaction",
     "motui.runtime",
