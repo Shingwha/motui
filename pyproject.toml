@@ -94,6 +94,7 @@ include = [
     "src/motui/render",
     "src/motui/interaction",
     "src/motui/runtime",
+    "src/motui/components",
     "src/motui/kernel",
     "src/motui/pixel",
     "src/motui/testing",
@@ -111,6 +112,7 @@ strict = [
     "src/motui/scene",
     "src/motui/interaction",
     "src/motui/runtime",
+    "src/motui/components",
     "src/motui/kernel/geom.py",
     "src/motui/pixel",
     "src/motui/testing",
@@ -248,6 +250,16 @@ type = "forbidden"
 source_modules = ["motui.interaction"]
 forbidden_modules = [
     "motui.widgets",
+    "motui.runtime",
+    "motui.terminal",
+    "motui.testing",
+]
+
+[[tool.importlinter.contracts]]
+name = "components stay above the runtime boundary"
+type = "forbidden"
+source_modules = ["motui.components"]
+forbidden_modules = [
     "motui.runtime",
     "motui.terminal",
     "motui.testing",

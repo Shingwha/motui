@@ -135,9 +135,9 @@ class Scene:
     def layout(self, rect: Rect, constraints: Constraints | None = None) -> LayoutTree:
         """Measure and arrange the root at ``rect``."""
         c = constraints or Constraints(
-            min_width=rect.width,
+            min_width=0,
             max_width=rect.width,
-            min_height=rect.height,
+            min_height=0,
             max_height=rect.height,
         )
         measurement = self.root.measure(c)
