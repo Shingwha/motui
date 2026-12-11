@@ -9,12 +9,12 @@ line feed scrolls; there is no scrollback or input.
 from __future__ import annotations
 
 import codecs
-from dataclasses import dataclass, replace
+from dataclasses import replace
 
 from wcwidth import wcwidth
 
-from ..kernel import Pos
-from ..kernel.style import FG_CODES, Style
+from ..core import Pos, Style
+from ..render import Cell
 
 __all__ = ["Emulator"]
 
@@ -27,26 +27,30 @@ _OSC_ESC = "osc_esc"
 _ESC_SKIP = "esc_skip"
 
 #: SGR foreground codes 30..37 (and 90..97) in name order; backgrounds add 10.
-_BASE_NAMES = tuple(FG_CODES)
+_BASE_NAMES = (
+    "black",
+    "red",
+    "green",
+    "yellow",
+    "blue",
+    "magenta",
+    "cyan",
+    "white",
+    "bright_black",
+    "bright_red",
+    "bright_green",
+    "bright_yellow",
+    "bright_blue",
+    "bright_magenta",
+    "bright_cyan",
+    "bright_white",
+)
 
 #: The xterm 6x6x6 cube's channel levels, for palette indices 16..231.
 _CUBE_LEVELS = (0, 95, 135, 175, 215, 255)
 
 #: The unstyled cell: a frozen value shared by every blank cell.
 _NONE = Style()
-
-
-@dataclass(frozen=True, slots=True)
-class Cell:
-    """One grid cell: glyph, SGR state and OSC 8 link.
-
-    A wide glyph owns a lead cell and a continuation cell with ``char == ""``;
-    combining marks append to the cluster.
-    """
-
-    char: str = " "
-    style: Style = _NONE
-    link: str | None = None
 
 
 def _params(raw: str) -> list[int | None]:
@@ -108,8 +112,8 @@ class Emulator:
         self._link: str | None = None
         self._last: tuple[int, int] | None = None
         #: A zero-width joiner just arrived: the next printable glyph joins
-        #: the cluster cell instead of starting a new one.  A ZWJ emoji
-        #: sequence is one two-column cell, the kernel's own grapheme rule.
+        #: the cluster cell instead of starting a new one. A ZWJ emoji
+        #: sequence is one two-column cell, the shared grapheme rule.
         self._join = False
 
     @property
@@ -121,6 +125,11 @@ class Emulator:
     def height(self) -> int:
         """Rows in the grid."""
         return self._height
+
+    @property
+    def size(self) -> tuple[int, int]:
+        """The current ``(width, height)`` in cells."""
+        return self._width, self._height
 
     # -- feeding -----------------------------------------------------------
 
@@ -184,7 +193,7 @@ class Emulator:
             return
         if ch == "\u200d":
             # A zero-width joiner binds the next glyph to the cluster cell.
-            # The kernel's width rule measures the joined cluster as the base
+            # The shared width rule measures the joined cluster as the base
             # glyph's two columns, so the grid keeps one cell for it.
             self._combine(ch)
             self._join = self._last is not None

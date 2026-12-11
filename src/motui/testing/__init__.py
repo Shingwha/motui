@@ -1,33 +1,20 @@
-"""Test helpers: a headless harness and a structured document snapshot.
-
-``headless_tui`` wires a recording ``HeadlessScreen`` to scripted events with
-``interactive`` off, returning a flat ``Harness`` over the workspace and
-runtime.  ``snapshot`` renders the document as stanza text; ``Emulator``
-rebuilds the cell grid from painter bytes.  Production never imports this.
-"""
+"""Headless application helpers and terminal-frame inspection for MotUI 3."""
 
 from __future__ import annotations
 
 from collections.abc import Iterable
-from typing import Any
+from dataclasses import dataclass, field
 
-from ..app import Runtime, Workspace
-from ..kernel.document import Placement
-from ..kernel.events import Event, EventSource
-from ..kernel.layout import Constraints
-from ..terminal.screen import HeadlessScreen, TerminalOptions
-from ..terminal.terminal import Terminal
+from ..core import Event, EventSource
+from ..runtime import Application, HeadlessScreen, TerminalOptions
+from ..scene import Component
 from .emulator import Emulator
 
-__all__ = ["Emulator", "Harness", "ScriptedEvents", "headless_tui", "snapshot"]
+__all__ = ["Emulator", "HeadlessApp", "ScriptedEvents", "headless_app", "snapshot"]
 
 
 class ScriptedEvents:
-    """An event source that replays a fixed sequence, then EOFs.
-
-    A ``None`` item is a one-shot end-of-stream signal; afterwards ``read``
-    returns ``None`` forever.
-    """
+    """Replay a fixed event sequence, then return EOF forever."""
 
     def __init__(self, events: Iterable[Event | None] = ()) -> None:
         self._events = list(events)
@@ -41,79 +28,64 @@ class ScriptedEvents:
         return event
 
 
-class Harness:
-    """One flat test driver over a runtime and its workspace.
+@dataclass(slots=True)
+class HeadlessApp:
+    """One application wired to an in-memory screen and VT emulator."""
 
-    Attribute reads resolve the workspace first, then the runtime; writes
-    send private names to the runtime and public names to the workspace.
-    Dunder lookups are never proxied.
-    """
+    app: Application
+    screen: HeadlessScreen
+    emulator: Emulator
+    _output_offset: int = field(default=0, repr=False)
 
-    __slots__ = ("runtime", "terminal", "workspace")
+    def render(self) -> str:
+        """Render one frame and return the visible terminal text."""
+        if self.emulator.size != self.screen.size:
+            self.emulator.resize(*self.screen.size)
+        self.app.render_now(self.screen.width, self.screen.height)
+        output = self.screen.output
+        self.emulator.feed(output[self._output_offset :])
+        self._output_offset = len(output)
+        return self.emulator.text()
 
-    def __init__(
-        self,
-        runtime: Runtime,
-        workspace: Workspace | None = None,
-        terminal: Terminal | None = None,
-    ) -> None:
-        object.__setattr__(self, "runtime", runtime)
-        object.__setattr__(self, "workspace", runtime.workspace if workspace is None else workspace)
-        object.__setattr__(self, "terminal", runtime.terminal if terminal is None else terminal)
+    def dispatch(self, event: Event) -> bool:
+        """Dispatch one event, render, and return whether it was consumed."""
+        consumed = self.app.dispatch(event)
+        self.render()
+        return consumed
 
-    def __getattr__(self, name: str) -> Any:
-        if name.startswith("__") and name.endswith("__"):
-            raise AttributeError(name)
-        try:
-            return getattr(self.workspace, name)
-        except AttributeError:
-            return getattr(self.runtime, name)
-
-    def __setattr__(self, name: str, value: Any) -> None:
-        if name in ("runtime", "workspace", "terminal"):
-            object.__setattr__(self, name, value)
-        elif name.startswith("_"):
-            setattr(self.runtime, name, value)
-        else:
-            setattr(self.workspace, name, value)
-
-    def __repr__(self) -> str:
-        return f"Harness(runtime={self.runtime!r})"
+    def text(self) -> str:
+        """Return the current visible terminal text."""
+        return self.emulator.text()
 
 
-def headless_tui(
+def headless_app(
+    root: Component,
+    *,
     width: int = 80,
     height: int = 24,
+    script: Iterable[Event | None] = (),
+    input: EventSource | None = None,
+) -> HeadlessApp:
+    """Create an application with a recording screen and scripted input."""
+    source = input if input is not None else ScriptedEvents(script)
+    screen = HeadlessScreen(width, height)
+    app = Application(root, terminal=TerminalOptions(screen=screen, input=source))
+    harness = HeadlessApp(app, screen, Emulator(width, height))
+    harness.render()
+    return harness
+
+
+def snapshot(
+    app: Application | HeadlessApp,
     *,
-    script: Iterable[Event | None] | None = None,
-    keys: EventSource | None = None,
-) -> Harness:
-    """A harness wired for tests: recording screen, scripted events, no terminal.
-
-    ``script`` replays through ``ScriptedEvents``; ``keys`` overrides it with
-    any ``EventSource``.  Written bytes are readable from
-    ``tui.screen.output``.
-    """
-    source = keys if keys is not None else ScriptedEvents(script or ())
-    terminal = Terminal(
-        TerminalOptions(screen=HeadlessScreen(width, height), input=source)
-    )
-    runtime = Runtime(terminal, interactive=False)
-    return Harness(runtime, runtime.workspace, terminal)
-
-
-def snapshot(tui: Harness) -> str:
-    """A structured plain-text view: one stanza per block.
-
-    Each block is a ``[id]`` (or ``[id | placement]``) header followed by
-    ``  |``-prefixed rows rendered at the screen width.
-    """
-    width = tui.screen.width
-    out: list[str] = []
-    for block in tui.document.blocks():
-        if block.placement is Placement.FLOW:
-            out.append(f"[{block.id}]")
-        else:
-            out.append(f"[{block.id} | {block.placement.value}]")
-        out.extend("  |" + row.text for row in block.render(Constraints(width=width)))
-    return "\n".join(out)
+    width: int | None = None,
+    height: int | None = None,
+) -> str:
+    """Render a plain-text snapshot without writing terminal bytes."""
+    if isinstance(app, HeadlessApp):
+        return app.render()
+    surface = app.render_surface(width, height)
+    lines = [row.text.rstrip() for row in surface.rows]
+    while lines and not lines[-1]:
+        lines.pop()
+    return "\n".join(lines)

@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from ..render import Line, Surface, cut_line
+from ..core import Style
+from ..render import Line, Segment, Surface, cut_line
 from .ansi import (
     CLEAR_LINE,
     begin_sync_update,
@@ -18,6 +19,21 @@ __all__ = ["TerminalPainter"]
 
 def _row_write(index: int, styled: str) -> str:
     return cursor_position(index + 1, 1) + CLEAR_LINE + styled
+
+
+def _trim_trailing_blanks(line: Line) -> Line:
+    """Avoid writing filler that the preceding clear-line already supplies."""
+    segments = list(line.segments)
+    while segments:
+        segment = segments[-1]
+        if segment.link is not None or segment.action is not None or segment.style != Style():
+            break
+        text = segment.text.rstrip(" ")
+        if text:
+            segments[-1] = Segment(text, segment.style)
+            break
+        segments.pop()
+    return Line(segments)
 
 
 class TerminalPainter:
@@ -57,7 +73,10 @@ class TerminalPainter:
         rows = list(surface.rows[:height])
         if len(rows) < height:
             rows.extend(Line() for _ in range(height - len(rows)))
-        rows = [cut_line(row, 0, width) if row.width > width else row for row in rows]
+        rows = [
+            _trim_trailing_blanks(cut_line(row, 0, width) if row.width > width else row)
+            for row in rows
+        ]
 
         if self._screen.live:
             mode = self._screen.color_mode

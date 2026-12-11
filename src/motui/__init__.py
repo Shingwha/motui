@@ -1,103 +1,74 @@
-"""motui: a layered, full-screen TUI toolkit.
+"""MotUI 3: a small, explicit TUI toolkit.
 
-The curated face for applications: ``App`` plus the styling vocabulary,
-row primitive, event values and common components. Layers stay public
-at their own namespaces: ``kernel`` (pure values and protocols),
-``pixel`` (optional sub-cell raster), ``widgets``, ``terminal``; the app
-layer composes them from above."""
+The root package is a curated facade for everyday applications. Complete APIs
+live in their owning namespaces: :mod:`motui.core`, :mod:`motui.state`,
+:mod:`motui.scene`, :mod:`motui.render`, :mod:`motui.components`,
+:mod:`motui.interaction`, :mod:`motui.runtime`, and :mod:`motui.testing`.
+"""
 
 from importlib.metadata import PackageNotFoundError, version
 
-#: The distribution version, read from the installed metadata so the wheel's
-#: number is the only place it can drift from.  A source checkout that was
-#: never installed carries no metadata and falls back to the number of the
-#: release it is cut from.
 try:
     __version__ = version("motui")
 except PackageNotFoundError:  # pragma: no cover - a pure source checkout
     __version__ = "2.1.2"
 
-from .app import App, CommandPalette, Modal
-from .kernel import (
-    DEFAULT_THEME,
-    Border,
-    Color,
-    ColorPalette,
-    Component,
-    FocusEvent,
-    Glyphs,
-    KeyEvent,
-    Line,
-    MouseEvent,
-    PasteEvent,
-    ResizeEvent,
-    Segment,
-    Style,
-    Styles,
-    Theme,
-)
-from .testing import headless_tui, snapshot
-from .widgets import (
+from .components import (
     Button,
     Checkbox,
     Column,
+    CommandPalette,
     Dialog,
-    Editor,
+    Field,
+    Form,
     Input,
-    Link,
     List,
-    Markdown,
-    MultiSelect,
     Option,
     Panel,
+    Radio,
     Row,
-    ScrollPanel,
+    ScrollView,
     Select,
-    Table,
+    Stack,
+    TableView,
+    Tabs,
     Text,
-    Tree,
-    Widget,
+    Toggle,
+    TreeView,
 )
+from .core import ComponentEvent, Constraints, Glyphs, Style, Theme
+from .interaction import Command
+from .runtime import Application
+from .scene import Component
 
 __all__ = [
-    "DEFAULT_THEME",
-    "App",
-    "Border",
+    "Application",
     "Button",
     "Checkbox",
-    "Color",
-    "ColorPalette",
     "Column",
+    "Command",
     "CommandPalette",
     "Component",
+    "ComponentEvent",
+    "Constraints",
     "Dialog",
-    "Editor",
-    "FocusEvent",
+    "Field",
+    "Form",
     "Glyphs",
     "Input",
-    "KeyEvent",
-    "Line",
-    "Link",
     "List",
-    "Markdown",
-    "Modal",
-    "MouseEvent",
-    "MultiSelect",
     "Option",
     "Panel",
-    "PasteEvent",
-    "ResizeEvent",
+    "Radio",
     "Row",
-    "ScrollPanel",
-    "Segment",
+    "ScrollView",
     "Select",
+    "Stack",
     "Style",
-    "Styles",
-    "Table",
+    "TableView",
+    "Tabs",
     "Text",
     "Theme",
-    "Tree",
-    "Widget",
-    "headless_tui",
-    "snapshot",
+    "Toggle",
+    "TreeView",
 ]
