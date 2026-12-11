@@ -6,8 +6,7 @@ import ast
 import asyncio
 from pathlib import Path
 
-from motui.core import Event, KeyEvent
-from motui.interaction import FocusScope
+from motui.core import Event, KeyEvent, visible_width
 from motui.runtime import Application, HeadlessScreen, TerminalOptions
 
 from motui_demo import SCENES, Showcase, main, scene_text
@@ -17,17 +16,28 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_scenes_render_bounded_deterministic_frames() -> None:
-    assert SCENES == ("menu", "components", "layout", "dashboard", "themes", "gallery")
+    assert SCENES == (
+        "splash",
+        "menu",
+        "components",
+        "layout",
+        "motion",
+        "dashboard",
+        "terminal",
+        "themes",
+        "gallery",
+    )
     for name in SCENES:
         text = scene_text(name, width=80, height=24)
         assert text.strip(), name
         assert len(text.splitlines()) <= 24, name
-        assert all(len(line) <= 80 for line in text.splitlines()), name
+        assert all(visible_width(line) <= 80 for line in text.splitlines()), name
         assert text == scene_text(name, width=80, height=24), name
 
 
 def test_showcase_switches_scenes_and_themes() -> None:
     showcase = Showcase()
+    assert showcase.scene.get() == "splash"
     showcase.switch("dashboard")
     assert showcase.scene.get() == "dashboard"
     before = showcase.theme.get()
@@ -62,7 +72,8 @@ def test_interactive_demo_dispatches_keys_through_the_application() -> None:
     class Script:
         def __init__(self) -> None:
             self.events: list[Event | None] = [
-                KeyEvent("2"),
+                KeyEvent("enter"),
+                KeyEvent("1"),
                 KeyEvent("c-t"),
                 KeyEvent("q"),
                 None,
@@ -81,8 +92,8 @@ def test_interactive_demo_dispatches_keys_through_the_application() -> None:
         showcase,
         terminal=TerminalOptions(screen=HeadlessScreen(80, 24), input=Script()),
     )
-    app.focus.push(FocusScope([showcase]))
     showcase.on_quit = app.quit
+    showcase.attach(app)
     before = showcase.theme.get()
     asyncio.run(app.run_async())
     assert showcase.scene.get() == "components"
@@ -90,9 +101,33 @@ def test_interactive_demo_dispatches_keys_through_the_application() -> None:
     assert app.session.stopped is True
 
 
+def test_help_calm_and_status_are_explicit_state() -> None:
+    showcase = Showcase()
+    assert showcase.help_open is False
+    showcase.toggle_help()
+    assert showcase.help_open is True
+    showcase.toggle_help()
+    assert showcase.help_open is False
+    showcase.toggle_motion()
+    assert showcase.motion is False
+    phase = showcase.phase
+    showcase.tick()
+    assert showcase.phase == phase
+    showcase.toggle_motion()
+    showcase.tick()
+    assert showcase.phase == phase + 1
+    showcase.status_line = True
+    assert showcase.status_line is True
+
+
+def test_cli_rejects_negative_dimensions() -> None:
+    assert main(["--headless", "--width", "-1"]) == 2
+
+
 def test_demo_imports_only_public_motui_namespaces() -> None:
     allowed = {
         "motui.components",
+        "motui.content",
         "motui.core",
         "motui.interaction",
         "motui.render",
@@ -100,7 +135,7 @@ def test_demo_imports_only_public_motui_namespaces() -> None:
         "motui.scene",
         "motui.state",
     }
-    for path in (ROOT / "src" / "motui_demo").glob("*.py"):
+    for path in (ROOT / "src" / "motui_demo").rglob("*.py"):
         tree = ast.parse(path.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
             if isinstance(node, ast.ImportFrom) and node.module and node.module.startswith("motui"):
