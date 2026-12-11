@@ -3,7 +3,7 @@ MOTUI / SIGNAL LAB	0-17:1b5b33383b323b38333b3230303b3234306d|18-99:
 	0-99:
 A living atlas of terminal interfaces	0-36:1b5b33383b323b3133393b3134393b3136376d|37-99:
 	0-99:
-> components	0-11:1b5b34383b323b33313b34313b35356d|12-99:
+❯ components	0-11:1b5b34383b323b33313b34313b35356d|12-99:
   layout	0-99:
   dashboard	0-99:
   themes	0-99:

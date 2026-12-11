@@ -18,8 +18,8 @@ inheriting a large widget base class.
   `hit_test`; `Scene` retains the resulting `LayoutTree`.
 - **Capability components.** Focus, activation, editing, and selection are
   narrow capabilities and shared models, not a deep inheritance tree.
-- **Quiet by default.** `Theme.terminal()` is transparent and terminal-native.
-  `Theme.signal()` preserves the Ink & Signal showcase look.
+- **Ink & Signal by default.** `Theme()` restores the MotUI 2.x dark defaults;
+  `Theme.terminal()` remains an explicit quiet, transparent alternative.
 - **Small runtime dependency.** Python 3.12+ and `wcwidth` only.
 
 ## Install
@@ -150,8 +150,8 @@ app = Application(Column([Panel(table, title="Telemetry"), Text("ready")], gap=1
 | Tier | Examples |
 |---|---|
 | Core | `Text`, `RichText`, `Input`, `TextArea`, `Button`, `Toggle`, `Checkbox`, `Radio`, `Slider`, `List`, `Table`, `Tree`, `Form`, `Dialog` |
-| Layout | `Flow`, `Row`, `Column`, `Grid`, `Stack`, `Align`, `Padding`, `Split`, `Spacer`, `ScrollView` |
-| Containers and feedback | `Panel`, `Collapsible`, `StatusLine`, `Notice`, `ValidationMessage` |
+| Layout | `Flow`, `Row`, `Column`, `Grid`, `Stack`, `Align`, `Padding`, `Split`, `Sized`, `Spacer`, `TrackSpec`, `ScrollView` |
+| Containers and feedback | `Panel`, `Divider`, `Collapsible`, `StatusLine`, `Notice`, `ValidationMessage` |
 | Thin presets | `Select`, `MultiSelect`, `RadioGroup`, `CheckboxGroup`, `ComboBox`, `Autocomplete`, `Tabs`, `NavList`, `MenuBar`, `ContextMenu`, `CommandPalette`, `FindBar`, `ToastStack`, `Tooltip`, `ShortcutBar`, `Link` |
 | Optional content | `Code`, `Diff`, `Markdown`, `DrawingCanvas`, `PixelCanvas`, `Sparkline` |
 
@@ -193,8 +193,8 @@ Forms expose `focus_targets` for hosts that want to place fields in a
 ```python
 from motui import Theme
 
-terminal = Theme.terminal()  # default: quiet and transparent
-signal = Theme.signal()      # explicit Ink & Signal showcase theme
+terminal = Theme.terminal()  # explicit: quiet and transparent
+signal = Theme.signal()      # Ink & Signal, same palette as Theme()
 dark = Theme.dark()
 light = Theme.light()
 flat = Theme.flat()

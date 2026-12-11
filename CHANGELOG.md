@@ -4,6 +4,42 @@ All notable changes to MotUI are documented here. Versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Earlier release
 history remains available in Git; this file describes the 3.0 line.
 
+## [Unreleased]
+
+### Fixed
+
+- Grapheme clusters, combining marks, ZWJ emoji, and wide-cell overwrites now
+  preserve display-width invariants in `Canvas` and text wrapping.
+- Layout measurement and arrangement share track allocation, reserve gaps and
+  insets first, and honor zero-sized constraints.
+- Focus state is synchronized by `FocusManager`, with default Tab traversal,
+  automatic focus discovery, paste routing, wheel routing, hover transitions,
+  and drag capture.
+- `State`/`Node` invalidation requests an application frame; timers and
+  animations repaint after callbacks, and idle terminal resizes are detected.
+- Input and text areas now have grapheme-aware caret, selection, undo/redo,
+  placeholder, click docking, and viewport following.
+- Modal dialogs now share stationary press/release and drag semantics with the
+  main router, consume their own pointer/wheel/paste events, and route arrows
+  to editable bodies.
+- Table sorting restores the original row order when cleared; table widths and
+  code rows are cached to keep scrolling and large documents within budget.
+- Component measurement honors minimum and zero-sized constraints.
+
+### Added
+
+- Two-axis `ScrollModel`/`ScrollView`, optional scrollbars, natural content
+  extents, reveal policies, and keyboard/wheel/drag scrolling.
+- `TrackSpec`, `Sized`, `Divider`, `ListModel`, button kinds, and complete
+  pointer semantics for data views, presets, sliders, and overlays.
+- Layered pixel drawing, value-space plotting, syntax highlighting, richer
+  Markdown, contextual diffs, and stateful sparklines in `motui.content`.
+
+### Changed
+
+- `Theme()` and `DEFAULT_THEME` restore the Ink & Signal dark defaults and the
+  legacy glyph vocabulary. `Theme.terminal()` remains an explicit opt-in.
+
 ## [3.0.0] — 2026-12-11
 
 **A new model, not a compatibility release.** MotUI 3 separates immutable
@@ -31,8 +67,8 @@ forwarding modules. The full map is in [MIGRATION](docs/MIGRATION.md).
   convenience `Table` and `Tree` components remain.
 - `Option(label)` no longer implies label-as-value. Values are explicit, and
   `Option.label(text)` is the shortcut.
-- `DEFAULT_THEME` and the dark `Theme()` default are replaced by the quiet,
-  terminal-native `Theme.terminal()`. Ink & Signal is `Theme.signal()`.
+- `Theme()` and `DEFAULT_THEME` restore the Ink & Signal dark defaults.
+  `Theme.terminal()` remains an explicit quiet, transparent alternative.
 - `headless_tui` and `Harness` are replaced by `headless_app` and `HeadlessApp`.
 - The demo is no longer shipped in the core wheel or exposed as
   `python -m motui`; it is the separate `motui-demo` distribution.
@@ -60,8 +96,9 @@ forwarding modules. The full map is in [MIGRATION](docs/MIGRATION.md).
 
 - The root facade is curated to 31 everyday names; complete APIs live in their
   owning namespaces.
-- `Theme.terminal()` is transparent and quiet. `Theme.dark()`, `Theme.light()`,
-  `Theme.flat()`, `Theme.signal()`, and `Theme.auto(env)` are explicit choices.
+- `Theme()` and `DEFAULT_THEME` use Ink & Signal. `Theme.terminal()` is
+  transparent and quiet; `Theme.dark()`, `Theme.light()`, `Theme.flat()`,
+  `Theme.signal()`, and `Theme.auto(env)` remain explicit choices.
 - `Table` keeps a complete four-sided outer border by default.
 - Rendering uses parallel primitive arrays, cached width measurement, styled
   run materialization, row diffing, and visible-row virtualization.

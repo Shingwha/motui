@@ -22,10 +22,10 @@ model to the new one; the current API is defined by
 | `take()` / one-shot result slot | typed callbacks + readable state | no generic result mechanism |
 | `refresh` / `invalidate` | `request_render()` | schedule a frame |
 | `paint_now()` | `render_now()` | render immediately |
-| `ScrollPanel` | `ScrollView` + `ScrollModel` | one shared scroll model |
+| `ScrollPanel` | `ScrollView` + two-axis `ScrollModel` | x/y windows, wheel, scrollbars, reveal |
 | `Table` monolithic widget | `TableModel` + `ColumnSpec` + `TableView` | `Table` remains a convenience component |
 | `Tree` monolithic widget | `TreeModel` + `TreeNode` + `TreeView` | `Tree` remains a convenience component |
-| `DEFAULT_THEME` / `Theme()` dark | `Theme.terminal()` | quiet terminal-native default |
+| `DEFAULT_THEME` / `Theme()` dark | `Theme()` / `DEFAULT_THEME` dark | old default restored; `Theme.terminal()` is explicit |
 | Ink & Signal default | `Theme.signal()` | explicit showcase theme |
 | `headless_tui` / `Harness` | `headless_app` / `HeadlessApp` | real application over a headless screen and emulator |
 | `snapshot(tui)` document stanzas | `snapshot(app)` plain frame text | deterministic visible output |

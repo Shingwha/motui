@@ -19,18 +19,18 @@ The normative rules are in [ARCHITECTURE](ARCHITECTURE.md).
   the label as the value. `None` is a valid value.
 - Complex views share models: `ScrollModel`, `TableModel`, `TreeModel`, and
   `FormModel`.
-- `Theme.terminal()` is the default. `Theme.signal()` is an explicit showcase
-  theme.
+- `Theme()` and `DEFAULT_THEME` restore the Ink & Signal dark defaults.
+  `Theme.terminal()` is the explicit quiet terminal-native variant.
 - `Table` always renders a complete four-sided outer border by default.
 
 ## Text and input
 
 | Component | Constructor essentials | Behavior |
 |---|---|---|
-| `Text` | `Text(text, *, style=None, theme=None)` | plain wrapped text; accepts `str` or `State[str]` |
+| `Text` | `Text(text, *, style=None, theme=None, wrap=WrapMode.WORD)` | display-width-aware wrapped text; accepts `str` or `State[str]` |
 | `RichText` | `RichText(spans, *, theme=None)` | one line of styled `Segment` values with links/actions |
-| `Input` | `Input(state=None, *, on_change=None, prompt="> ", secret=False, theme=None)` | single-line state-backed input |
-| `TextArea` | `TextArea(state=None, *, on_change=None, prompt="", secret=False, read_only=False, max_rows=None, theme=None)` | multi-line input with paste and newline support |
+| `Input` | `Input(state=None, *, on_change=None, prompt=GLYPHS.prompt, placeholder="", secret=False, read_only=False, theme=None)` | grapheme-aware single-line editor with caret, selection, undo/redo, and click docking |
+| `TextArea` | `TextArea(state=None, *, on_change=None, prompt="", placeholder="", secret=False, read_only=False, max_rows=None, theme=None)` | multi-line editor with paste, selection, undo/redo, and viewport following |
 | `Code` | `Code(text, *, language="", line_numbers=True, theme=None)` | optional content; plain code block |
 | `Markdown` | `Markdown(text="", *, theme=None)` | optional content; headings, paragraphs, lists, quotes, fenced code |
 | `Diff` | `Diff(before, after, *, context=3, theme=None)` | optional content; line diff with semantic colors |
@@ -42,7 +42,7 @@ masks paint output without changing the stored value.
 
 | Component | Constructor essentials | Behavior |
 |---|---|---|
-| `Button` | `Button(label, *, on_activate, disabled=False, theme=None)` | focusable action with a typed callback |
+| `Button` | `Button(label, *, on_activate, disabled=False, kind=ButtonKind.NEUTRAL, theme=None)` | focusable action with neutral/primary/ghost/danger roles and pointer states |
 | `Toggle` | `Toggle(label, state=None, *, on_change=None, disabled=False, theme=None)` | shared boolean model |
 | `Checkbox` | `Checkbox(label, state=None, *, on_change=None, disabled=False, theme=None)` | checkbox marker over the boolean model |
 | `Radio` | `Radio(label, state=None, *, on_change=None, disabled=False, theme=None)` | select-only radio marker |
@@ -57,34 +57,41 @@ the callback.
 | Component | Constructor essentials | Behavior |
 |---|---|---|
 | `Flow` | `Flow(children, *, gap=0)` | vertical document flow with natural heights |
-| `Row` | `Row(children, *, gap=1)` | horizontal composition |
-| `Column` | `Column(children, *, gap=0)` | vertical composition |
+| `Row` | `Row(children, *, gap=1, tracks=None)` | horizontal composition; default flex tracks share remaining width |
+| `Column` | `Column(children, *, gap=0, tracks=None)` | vertical composition; default intrinsic tracks use natural heights |
 | `Grid` | `Grid(children, *, columns=2, gap=1)` | fixed-column grid |
 | `Stack` | `Stack(children)` | overlapping children, bottom to top |
 | `Align` | `Align(child, *, horizontal=CENTER, vertical=MIDDLE)` | anchor one child inside its granted rect |
 | `Padding` | `Padding(child, *, insets=None)` | inset one child |
 | `Split` | `Split(first, second, *, axis=Axis.X, weights=(1, 1), gap=0)` | two-child weighted split |
 | `Spacer` | `Spacer(*, width=0, height=1)` | explicit empty space |
-| `Panel` | `Panel(child, *, title="", border=None, theme=None)` | one-cell bordered container |
+| `Sized` | `Sized(child, *, width=None, height=None)` | constrain one child to explicit preferred dimensions |
+| `Panel` | `Panel(child, *, title="", frame=True, padding=1, border=None, theme=None, glyphs=None)` | padded bordered container; `frame=False` removes only the border |
+| `Divider` | `Divider(*, label="", char=None, max_width=None, theme=None)` | adaptive horizontal rule with an optional label |
 | `Collapsible` | `Collapsible(body, *, title="", state=None, on_change=None, theme=None)` | titled foldable section |
-| `ScrollView` | `ScrollView(child, *, height=None, offset=None, model=None)` | clipped vertical window over one child |
+| `ScrollView` | `ScrollView(child, *, height=None, width=None, axes=(Axis.Y,), model=None, scrollbars=False, content_width=None, content_height=None)` | clipped one- or two-axis window with keyboard, wheel, and scrollbar drag input |
 
-`ScrollView` uses `ScrollModel`; `scroll_to_row()` and `scroll_by_rows()` clamp
-to the content extent. Containers never restyle their children.
+`TrackSpec("fixed", n)`, `TrackSpec("intrinsic")`, and `TrackSpec("flex", weight)`
+describe Row/Column main-axis allocation. Gaps and insets are reserved before
+flex space is distributed. `ScrollView` uses two-axis `ScrollModel` state;
+`scroll_to_row()`/`scroll_by_rows()` and their x-axis counterparts clamp to the
+content extent, while `reveal()` brings a content rectangle into view.
+Containers never restyle their children.
 
 ## Data views
 
 | Component | Constructor essentials | Behavior |
 |---|---|---|
 | `List` | `List(items, state=None, *, max_rows=8, on_activate=None, on_change=None, theme=None)` | virtualized single-selection list |
+| `ListModel` | `ListModel(items, *, id_key=None, selected=None)` | stable item ids and selection across reorders |
 | `Table` | `Table(rows, columns=None, *, headers=None, max_rows=20, on_activate=None, theme=None)` | convenience table with a four-sided border |
 | `TableView` | `TableView(model, columns, *, max_rows=20, on_activate=None, theme=None)` | virtualized table over `TableModel` |
 | `TableModel` | `TableModel(rows, *, id_key=None, selected=None, marked=None)` | rows, stable ids, selection, marks, sorting |
-| `ColumnSpec` | `ColumnSpec(title, width=None, align="left", sort_key=None, accessor=None)` | typed column definition and value accessor |
-| `Tree` | `Tree(nodes, *, expanded=None, selected=None, max_rows=20, on_activate=None, theme=None)` | convenience tree view |
+| `ColumnSpec` | `ColumnSpec(title, width=None, align="left", sort_key=None, accessor=None, min_width=1, max_width=None, intrinsic=False, wrap=False, overflow="ellipsis")` | typed column definition, sizing, wrapping, and value accessor |
+| `Tree` | `Tree(nodes, *, expanded=None, selected=None, max_rows=20, on_activate=None, theme=None)` | convenience tree view with filtering and type-ahead |
 | `TreeView` | `TreeView(model, *, max_rows=20, on_activate=None, theme=None)` | virtualized tree over `TreeModel` |
 | `TreeModel` | `TreeModel(nodes, *, expanded=None, selected=None)` | nodes, expanded ids, selected id, visible flattening |
-| `TreeNode` | `TreeNode(id, label, children=())` | immutable tree node value |
+| `TreeNode` | `TreeNode(id, label, children=(), disabled=False)` | immutable tree node value |
 | `ProgressBar` | `ProgressBar(state=None, *, maximum=1.0, width=20, label="", theme=None)` | determinate progress |
 | `Spinner` | `Spinner(text="", *, frames=("-", "\\", "|", "/"), theme=None)` | deterministic host-advanced spinner |
 
@@ -96,7 +103,7 @@ input; rendered text is never used as a hidden key.
 
 | Component | Constructor essentials | Behavior |
 |---|---|---|
-| `Option` | `Option(label, value, description="")` | explicit label/value pair |
+| `Option` | `Option(label, value, description="", *, disabled=False)` | explicit label/value pair |
 | `Select` | `Select(options, state=None, *, max_rows=8, on_change=None, theme=None)` | compact single-selection view |
 | `MultiSelect` | `MultiSelect(options, state=None, *, marked=None, max_rows=8, on_change=None, theme=None)` | marked multi-selection view |
 | `RadioGroup` | `RadioGroup(options, state=None, *, max_rows=8, on_change=None, theme=None)` | radio marker preset over `Select` |
@@ -131,7 +138,7 @@ host-owned `FocusScope`.
 
 | Component | Constructor essentials | Behavior |
 |---|---|---|
-| `Dialog` | `Dialog(body, *, title="", buttons=(), on_close=None, theme=None)` | centered modal panel with typed close values |
+| `Dialog` | `Dialog(body, *, title="", buttons=(), on_close=None, on_open=None, on_invalidate=None, theme=None)` | centered modal panel with typed close values, focus trap, mouse buttons, and body paste |
 | `ButtonSpec` | `ButtonSpec(label, value=None, disabled=False)` | dialog button declaration |
 | `CommandPalette` | `CommandPalette(commands, *, on_close=None, theme=None)` | filtered command overlay |
 | `FindBar` | `FindBar(on_search, *, on_close=None, theme=None)` | query overlay with typed search callback |
@@ -145,12 +152,12 @@ its session or animation loop.
 
 | Component | Constructor essentials | Behavior |
 |---|---|---|
-| `Code` | `Code(text, *, language="", line_numbers=True, theme=None)` | plain or tinted code block |
-| `Diff` | `Diff(before, after, *, context=3, theme=None)` | model-backed line diff |
-| `Markdown` | `Markdown(text="", *, theme=None)` | small dependency-free Markdown renderer |
-| `DrawingCanvas` | `DrawingCanvas(*, width=0, height=0, theme=None)` | fixed-size mutable cell canvas |
-| `PixelCanvas` | `PixelCanvas(*, width=0, height=0, style=None, theme=None)` | 2×4 sub-cell braille canvas |
-| `Sparkline` | `Sparkline(values, *, width=None, style=None, theme=None)` | one-row compact data plot |
+| `Code` | `Code(text, *, language="", line_numbers=True, highlighter=None, wrap=WrapMode.CLIP, theme=None)` | plain or syntax-tinted code block |
+| `Diff` | `Diff(before, after, *, context=3, line_numbers=False, wrap=WrapMode.CLIP, theme=None)` | contextual line diff with optional gutters |
+| `Markdown` | `Markdown(text="", *, wrap=WrapMode.WORD, actions=True, highlighter=None, theme=None)` | headings, paragraphs, lists, quotes, tables, inline styles, links, and fenced code |
+| `DrawingCanvas` | `DrawingCanvas(*, width=0, height=0, plot_marker="cell", glyphs=GLYPHS, theme=None)` | mutable cell canvas with cell/half/braille plotting |
+| `PixelCanvas` | `PixelCanvas(*, width=0, height=0, marker=Marker.BRAILLE, palette=None, theme=None)` | layered 2×4 sub-cell canvas with palette, heat, and shape verbs |
+| `Sparkline` | `Sparkline(values, *, width=None, height=1, marker="half", domain=None, style=None, theme=None)` | compact data plot; accepts a sequence or `State[Sequence[float]]` |
 
 Optional content imports live under `motui.content`; they are not part of the
 core root facade.

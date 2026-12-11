@@ -176,7 +176,8 @@ additive growth. `tools/growth.py` proves defaulted fields on `Constraints`,
 - `Constraints` has non-negative `min_width`, `max_width`, `min_height`, and
   optional `max_height`. Inverted ranges raise `ValueError`.
 - `Measurement` returns non-negative width and height and must fit its
-  constraints.
+  constraints. `Measurement.constrain()` clamps a preferred size to both
+  minimum and maximum bounds, including zero-sized budgets.
 - `Rect.split(axis, weights, min_size=0)` accepts non-negative shares with a
   positive sum.
 - Control characters are removed at the content boundary. Tabs normalize to
@@ -274,10 +275,12 @@ class Cell:
 
 - `Canvas(width, height)` is a clipped mutable buffer for one frame.
 - `Canvas.clip(rect)` returns a view over the same buffer with a narrower clip.
-- `Canvas.write()` drops glyphs that cross the clip and preserves link/action
-  metadata.
+- `Canvas.write()` drops glyphs that cross the clip, writes whole grapheme
+  clusters, repairs intersected wide cells, and preserves link/action metadata.
 - `Canvas.fill()` fills the clipped intersection of a rectangle.
 - `Canvas.surface()` materializes an immutable `Surface`.
+- `Renderer.paint_tree()` owns child recursion. Containers paint only their own
+  chrome, labels, and scrollbars, so every retained box is painted exactly once.
 - `Painter.paint(surface)` returns only changed `(row_index, line)` pairs.
 - `TerminalPainter` writes one payload and flushes once per changed frame. An
   unchanged frame writes zero bytes.
@@ -286,7 +289,8 @@ class Cell:
 
 - The primary content is the single positional argument; configuration is
   keyword-only.
-- The common tail is `id`, `state`, `theme`, `styles`, `keymap`, then callbacks.
+- The common tail is `id`, `state`, `theme`, `styles`, `glyphs`, `keymap`,
+  then callbacks.
 - Explicit data pairs such as `Field(name, component)`,
   `Option(label, value)`, and `ColumnSpec(title, width)` keep their data
   arguments positional.
@@ -303,10 +307,18 @@ class Cell:
 
 ### ScrollModel
 
-`ScrollModel` owns `offset`, `extent`, and `viewport`. `max_offset` is
-`max(0, extent - viewport)`. `scroll_to(row)` clamps and `scroll_by(delta)`
-moves relative to the current offset. `ScrollView` uses this model for its
-clipped child window.
+`ScrollModel` owns independent x/y axes. Each axis has an offset, content
+extent, and viewport extent; `max_offset` is `max(0, extent - viewport)`.
+`scroll_to`/`scroll_by` move the vertical axis and `scroll_to_x`/`scroll_by_x`
+move the horizontal axis. `reveal` brings a content rectangle into view with
+minimal movement. `ScrollView` uses this model for clipped child windows and
+routes keyboard, wheel, and scrollbar drag input through the same state.
+
+### TextEditModel
+
+`TextEditModel` owns text, a grapheme-aligned caret, an optional selection,
+and undo/redo history. `Input` and `TextArea` are thin views over this model;
+the model never imports terminal or render code.
 
 ### TableModel
 
@@ -342,8 +354,13 @@ explicit `value` accessor and optional validator. Missing accessors raise
   `KeyContext`.
 - `KeyContextStack` and `OverlayStack` are topmost-first.
 - `FocusManager` owns a stack of `FocusScope` values and the active focus ring.
-- `EventRouter` is first-claim-wins: overlays, key contexts, focused component,
-  drag, then pointer reports.
+  It is the only writer of component focus state, skips disabled or
+  unreachable targets, and supports automatic discovery from a component tree.
+- `EventRouter` is first-claim-wins: overlays, key contexts, default Tab
+  traversal, focused key/paste handlers, drag capture, wheel routing, then
+  pointer reports.
+- `PasteEvent` is routed to the focused editable component. Wheel events walk
+  the retained hit ancestry to the nearest scrollable component.
 - A component hook returns `True` only when it consumes the event.
 - Mouse hit testing is a host operation over `Scene.hit_test()`; the router
   does not own render-time geometry.
@@ -352,7 +369,12 @@ explicit `value` accessor and optional validator. Missing accessors raise
 
 - `Application(root, *, terminal=None, throttle=0.03)` composes a scene,
   renderer, router, session, and optional terminal.
-- `Session` owns the clock, timers, dirty flag, and stopped state.
+- `Session` owns the clock, timers, dirty flag, and stopped state. Component
+  state invalidation is bridged from `Node` through `Scene` to
+  `Session.request_render()`.
+- `Application.every()` and `Application.animation()` request a frame after
+  each callback. The event loop polls screen size while idle so a resize does
+  not depend on a synthetic input event.
 - `TerminalOptions` is frozen and keyword-only: `stream`, `input`, `mouse`,
   `paste`, `focus_events`, `color_mode`, `sync`, and `screen`.
 - `MouseMode` is `OFF`, `BUTTON`, `DRAG`, or `MOVE`.
@@ -373,9 +395,9 @@ explicit `value` accessor and optional validator. Missing accessors raise
 | Thin presets | choice controls, navigation, menus, command palette, find, toasts, tooltips, shortcut hints, links |
 | Optional content | `Code`, `Diff`, `Markdown`, `DrawingCanvas`, `PixelCanvas`, `Sparkline` |
 
-- `Theme()` and `Theme.terminal()` are the terminal-native default: transparent
-  surfaces and quiet roles.
-- `Theme.signal()` and `Theme.dark()` share the Ink & Signal dark palette.
+- `Theme()` and `DEFAULT_THEME` restore the Ink & Signal dark defaults used by
+  MotUI 2.x. `Theme.terminal()` is the explicit transparent, quiet variant.
+  `Theme.signal()` and `Theme.dark()` share the Ink & Signal palette.
 - `Theme.light()` is an explicit light theme.
 - `Theme.flat()` removes surface fills and relies on attributes.
 - `Theme.auto(env)` selects light or dark from an explicit environment mapping.
