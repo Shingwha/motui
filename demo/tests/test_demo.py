@@ -216,6 +216,32 @@ def test_gallery_focus_and_partial_reset() -> None:
     assert "app" not in scene._expanded.get()
 
 
+def test_home_previews_follow_the_selected_experiment() -> None:
+    assert "COMPOSE A LIVE CONSOLE" in scene_text("menu", width=100, height=30)
+    showcase = Showcase("menu")
+    app = Application(showcase)
+    showcase.attach(app)
+    app.render_surface(100, 30)
+    app.dispatch(KeyEvent("down"))
+    text = "\n".join(row.text for row in app.render_surface(100, 30).rows)
+    assert "CONSTRAINTS" in text
+
+
+def test_scene_transition_is_deterministic_and_finite() -> None:
+    showcase = Showcase("menu", seed=7)
+    app = Application(showcase)
+    showcase.attach(app)
+    app.render_surface(100, 30)
+    showcase.switch("dashboard")
+    assert showcase._previous == "menu"
+    first = app.render_surface(100, 30)
+    assert first.width == 100 and first.height == 30
+    for _ in range(10):
+        showcase.tick()
+    assert showcase._previous is None
+    app.render_surface(100, 30)
+
+
 def test_themes_use_real_controls_and_compare() -> None:
     showcase = Showcase("themes")
     app = Application(showcase)
@@ -249,10 +275,12 @@ def test_themes_use_real_controls_and_compare() -> None:
 
 
 def test_help_calm_and_status_are_explicit_state() -> None:
-    showcase = Showcase()
-    assert showcase.help_open is False
+    showcase = Showcase(status_line=True)
+    app = Application(showcase)
+    showcase.attach(app)
+    assert "SIGNAL LAB / Opening" in app.render_surface(100, 30).rows[-1].text
     showcase.toggle_help()
-    assert showcase.help_open is True
+    assert "field manual" in "\n".join(row.text for row in app.render_surface(100, 30).rows)
     showcase.toggle_help()
     assert showcase.help_open is False
     showcase.toggle_motion()

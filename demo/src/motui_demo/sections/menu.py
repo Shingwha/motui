@@ -14,6 +14,7 @@ from motui.core import (
     fit_text,
     visible_width,
 )
+from motui.render import cut_line
 from motui.scene import Component, Hit, LayoutBox, Node, PaintTarget
 from motui.state import State
 
@@ -92,12 +93,29 @@ class _PreviewBody:
             Pos(x=x, y=box.rect.y), fit_text(spec.blurb, width), self.owner.theme.text.muted
         )
         if box.rect.height >= 3:
-            canvas.write(
-                Pos(x=x, y=box.rect.y + 2),
-                fit_text(spec.title.upper(), width),
-                self.owner.theme.content.accent,
-            )
-        if box.rect.height >= 5:
+            mini = spec.mini(self.owner.phase, max(8, width), self.owner.theme) if spec.mini else ()
+            if mini:
+                for row, line in enumerate(mini, start=2):
+                    if row >= box.rect.height:
+                        break
+                    clipped = cut_line(line, 0, width)
+                    column = x
+                    for segment in clipped.segments:
+                        canvas.write(
+                            Pos(x=column, y=box.rect.y + row),
+                            segment.text,
+                            segment.style,
+                            link=segment.link,
+                            action=segment.action,
+                        )
+                        column += segment.width
+            else:
+                canvas.write(
+                    Pos(x=x, y=box.rect.y + 2),
+                    fit_text(spec.title.upper(), width),
+                    self.owner.theme.content.accent,
+                )
+        if box.rect.height >= 5 and not spec.mini:
             canvas.write(
                 Pos(x=x, y=box.rect.y + 4),
                 fit_text("LIVE PREVIEW", width),
@@ -193,6 +211,7 @@ class MenuScene(Component):
         self.tiles = tuple(TILES)
         self.node = Node()
         self.focused = False
+        self.phase = 0
         self._index = State(0)
         self._index.subscribe(self._selection_changed)
         self._preview_panel = Panel(_PreviewBody(self), title="", padding=0, theme=theme)
@@ -268,6 +287,11 @@ class MenuScene(Component):
 
     def enter(self) -> None:
         """Keep the Home selection across entries, as in v2.1.2."""
+
+    def tick(self, phase: int, dt: float) -> None:
+        del dt
+        self.phase = phase
+        self.node.mark_dirty(measure=False, arrange=False, paint=True)
 
     def measure(self, constraints: Constraints) -> Measurement:
         return self._outer.measure(constraints)

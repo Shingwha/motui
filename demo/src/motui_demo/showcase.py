@@ -29,7 +29,7 @@ from motui.interaction import (
     KeyContext,
     iter_focus_targets,
 )
-from motui.render import Renderer
+from motui.render import Canvas, Renderer, Surface, cut_line
 from motui.runtime import Application
 from motui.scene import Component, Hit, LayoutBox, Node, PaintTarget, Scene
 from motui.state import State
@@ -150,6 +150,61 @@ class _FieldManual:
         Renderer().paint_tree(box, canvas.clip(panel_rect))
 
 
+class _TransitionOverlay:
+    """Paint the frozen previous scene underneath the incoming scene."""
+
+    def __init__(self, showcase: Showcase) -> None:
+        self.showcase = showcase
+
+    @property
+    def is_open(self) -> bool:
+        return self.showcase.transition_active
+
+    def open(self) -> None:
+        return None
+
+    def close(self) -> None:
+        self.showcase.clear_transition()
+
+    def handle_event(self, event: Event) -> bool:
+        del event
+        return False
+
+    def paint(self, canvas: PaintTarget, scene: Scene) -> None:
+        if not self.is_open:
+            return
+        rect = scene.tree.root.rect if scene.tree is not None else Rect(width=80, height=24)
+        previous = self.showcase.render_previous(rect)
+        if previous is None or rect.width <= 0 or rect.height <= 0:
+            return
+        progress = min(1.0, (self.showcase.phase + 1) / _TRANSITION_TICKS)
+        visible_height = rect.height - (1 if self.showcase.status_line else 0)
+        for y in range(visible_height):
+            if y >= len(previous.rows):
+                break
+            if self.showcase.transition_kind == "slice":
+                offset = (y % 5) * rect.width // 25
+                columns = max(0, min(rect.width, round(rect.width * progress) - offset))
+                start, end = (rect.width - columns, rect.width) if y % 2 else (0, columns)
+            else:
+                local = max(0.0, min(1.0, progress * 1.5 - (y % 4) * 0.12))
+                columns = round(rect.width * local)
+                start, end = (rect.width - columns, rect.width) if y % 2 else (0, columns)
+            if end <= start:
+                continue
+            piece = cut_line(previous.rows[y], start, end)
+            x = rect.x + start
+            for segment in piece.segments:
+                canvas.write(
+                    Pos(x=x, y=rect.y + y),
+                    segment.text,
+                    segment.style,
+                    link=segment.link,
+                    action=segment.action,
+                )
+                x += segment.width
+
+
 class Showcase(Component):
     """Keyboard-first Signal Lab shell with global theme and help controls."""
 
@@ -187,6 +242,7 @@ class Showcase(Component):
         self.node = Node()
         self.toasts = ToastStack(theme=self.theme.get())
         self._help_overlay = _FieldManual(self)
+        self._transition_overlay = _TransitionOverlay(self)
         self.keys = _DemoKeyContext()
         self._child: Component = self._build()
         self._enter_child()
@@ -373,6 +429,7 @@ class Showcase(Component):
         self._scope = FocusScope(self.focus_targets)
         app.focus.push(self._scope)
         _ = self._scope.focused
+        app.overlays.add(self._transition_overlay)
         app.overlays.add(self.toasts)
         app.overlays.add(self._help_overlay)
         app.keys.push(self.keys)
@@ -399,6 +456,40 @@ class Showcase(Component):
         _ = self._scope.focused
         for scope in above:
             app.focus.push(scope)
+
+    @property
+    def transition_active(self) -> bool:
+        return (
+            self._previous is not None
+            and self._previous_phase is not None
+            and self.phase < _TRANSITION_TICKS
+        )
+
+    @property
+    def transition_kind(self) -> str:
+        return self._transition
+
+    def render_previous(self, rect: Rect) -> Surface | None:
+        """Render the frozen outgoing scene for the deterministic transition."""
+
+        name = self._previous
+        phase = self._previous_phase
+        if name is None or phase is None:
+            return None
+        previous = self._scenes.get(name)
+        if previous is None:
+            return None
+        tick = getattr(previous, "tick", None)
+        if callable(tick):
+            tick(phase, 0.0)
+        tree = Scene(previous).layout(rect)
+        canvas = Canvas(rect.width, rect.height)
+        Renderer().paint_tree(tree.root, canvas)
+        return canvas.surface()
+
+    def clear_transition(self) -> None:
+        self._previous = None
+        self._previous_phase = None
 
     def switch(self, name: str, *, phase: int = START_PHASE) -> None:
         if name not in SPEC_BY_NAME:

@@ -2,6 +2,14 @@
 
 from __future__ import annotations
 
+from .minis import (
+    mini_components,
+    mini_dashboard,
+    mini_layout,
+    mini_motion,
+    mini_terminal,
+    mini_themes,
+)
 from .scene import SceneSpec
 from .sections.components import build_components
 from .sections.dashboard import build_dashboard
@@ -43,6 +51,7 @@ SPECS: tuple[SceneSpec, ...] = (
         "Console Foundry",
         "compose a console with real widgets",
         build_components,
+        mini=mini_components,
         keys=(
             ("tab / shift-tab", "cycle focus"),
             ("arrows / type", "edit controls"),
@@ -56,6 +65,7 @@ SPECS: tuple[SceneSpec, ...] = (
         "Viewport Lab",
         "drive constraints, docks and overflow",
         build_layout,
+        mini=mini_layout,
         keys=(("1-4", "select drill"), ("arrows", "adjust geometry"), ("esc", "lab")),
     ),
     SceneSpec(
@@ -63,6 +73,7 @@ SPECS: tuple[SceneSpec, ...] = (
         "Pulse",
         "a sub-cell rhythm instrument",
         build_motion,
+        mini=mini_motion,
         keys=(("space / click", "judge"), ("p", "pause"), ("r", "reset"), ("esc", "lab")),
         preview_phase=96,
     ),
@@ -71,6 +82,7 @@ SPECS: tuple[SceneSpec, ...] = (
         "Deep Space",
         "control a living deep-space uplink",
         build_dashboard,
+        mini=mini_dashboard,
         keys=(
             ("space", "pause"),
             ("n / r", "interfere / recover"),
@@ -83,6 +95,7 @@ SPECS: tuple[SceneSpec, ...] = (
         "X-Ray",
         "trace input into terminal cells",
         build_terminal,
+        mini=mini_terminal,
         keys=(("arrows", "move probe"), ("enter / space", "emit event"), ("esc", "lab")),
     ),
     SceneSpec(
@@ -90,6 +103,7 @@ SPECS: tuple[SceneSpec, ...] = (
         "Skin Lab",
         "re-skin the entire Signal Lab",
         build_themes,
+        mini=mini_themes,
         keys=(
             ("1-5 / arrows", "apply global theme"),
             ("c", "compare palettes"),
@@ -109,8 +123,4 @@ SPECS: tuple[SceneSpec, ...] = (
 SCENES: tuple[str, ...] = tuple(spec.name for spec in SPECS)
 JUMPABLE: tuple[str, ...] = tuple(spec.name for spec in SPECS if spec.jumpable)
 SPEC_BY_NAME: dict[str, SceneSpec] = {spec.name: spec for spec in SPECS}
-TILES: tuple[SceneSpec, ...] = tuple(
-    spec
-    for spec in SPECS
-    if spec.name in {"components", "layout", "motion", "dashboard", "terminal", "themes"}
-)
+TILES: tuple[SceneSpec, ...] = tuple(spec for spec in SPECS if spec.mini is not None)

@@ -73,19 +73,35 @@ class _RolesBody:
             return
         x = box.rect.x + 1
         width = max(0, box.rect.width - 2)
-        for row, (label, sample, style) in enumerate(_roles(self.theme)[: self.limit]):
+        compact = width < 18
+        label_width = min(10, width // 2)
+        for index, (label, sample, style) in enumerate(_roles(self.theme)[: self.limit]):
+            row = index * (2 if compact else 1)
             if row >= box.rect.height:
                 break
-            canvas.write(
-                Pos(x=x, y=box.rect.y + row),
-                fit_text(f"{label:<10}", width),
-                self.theme.text.faint,
-            )
-            canvas.write(
-                Pos(x=x + min(10, width), y=box.rect.y + row),
-                fit_text(sample, max(0, width - 10)),
-                style,
-            )
+            if compact:
+                canvas.write(
+                    Pos(x=x, y=box.rect.y + row),
+                    fit_text(label, width),
+                    self.theme.text.faint,
+                )
+                if row + 1 < box.rect.height:
+                    canvas.write(
+                        Pos(x=x + 1, y=box.rect.y + row + 1),
+                        fit_text(sample, max(0, width - 1)),
+                        style,
+                    )
+            else:
+                canvas.write(
+                    Pos(x=x, y=box.rect.y + row),
+                    fit_text(f"{label:<{label_width}}", width),
+                    self.theme.text.faint,
+                )
+                canvas.write(
+                    Pos(x=x + label_width, y=box.rect.y + row),
+                    fit_text(sample, max(0, width - label_width)),
+                    style,
+                )
 
     def hit_test(self, box: LayoutBox, pos: Pos) -> Hit | None:
         return None
