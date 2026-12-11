@@ -92,6 +92,7 @@ include = [
     "src/motui/state",
     "src/motui/scene",
     "src/motui/render",
+    "src/motui/interaction",
     "src/motui/kernel",
     "src/motui/pixel",
     "src/motui/testing",
@@ -107,6 +108,7 @@ strict = [
     "src/motui/core",
     "src/motui/state",
     "src/motui/scene",
+    "src/motui/interaction",
     "src/motui/kernel/geom.py",
     "src/motui/pixel",
     "src/motui/testing",
@@ -233,6 +235,17 @@ source_modules = ["motui.render"]
 forbidden_modules = [
     "motui.widgets",
     "motui.interaction",
+    "motui.runtime",
+    "motui.terminal",
+    "motui.testing",
+]
+
+[[tool.importlinter.contracts]]
+name = "interaction depends only on core and scene"
+type = "forbidden"
+source_modules = ["motui.interaction"]
+forbidden_modules = [
+    "motui.widgets",
     "motui.runtime",
     "motui.terminal",
     "motui.testing",
