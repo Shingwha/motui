@@ -1,11 +1,42 @@
-# Architecture
+# Architecture and contract
 
 MotUI 3 is built from one-way layers and five kinds of object: immutable
 values, observable state, retained scene geometry, renderers, and policy. This
-page describes the mechanisms; [CONTRACT](CONTRACT.md) is normative and
-[WIDGETS](WIDGETS.md) is the component catalogue.
+document is the current architecture reference and normative contract.
+[COMPONENTS](COMPONENTS.md) is the component catalogue and
+[MIGRATION](MIGRATION.md) records the incompatible 2.x cut.
 
-## 1. Layers and dependency rules
+## 1. Goals and non-goals
+
+MotUI 3 aims to be usable, composable, predictable, decoupled, fast, testable,
+consistent, and extensible. It adopts explicit measurement and arrangement
+because correct hit testing and retained geometry require a layout tree.
+
+It deliberately does not provide:
+
+- a 2.x compatibility layer, aliases, deprecated spellings, or forwarding
+  modules;
+- a message bus, dependency-injection framework, router, persistence, or data
+  fetching layer;
+- implicit attribute invalidation or a generic one-shot result slot;
+- terminal image or graphics protocols;
+- a monolithic widget base class.
+
+## 2. Locked decisions
+
+1. The package remains `motui`; the current major is 3.0.0.
+2. There are no backward-compatibility aliases or shims.
+3. Values, state, scene, rendering, components, interaction, runtime, and
+   testing are separate layers.
+4. Components implement explicit `measure`, `arrange`, `paint`, and `hit_test`.
+5. State uses explicit observable values, not `__setattr__` hooks.
+6. Component behavior is composed through capabilities and shared models.
+7. Typed callbacks replace `take()` results.
+8. The demo is the separate `motui-demo` distribution.
+9. Public naming is normalized once, with no legacy synonyms.
+10. Performance budgets are part of the benchmark gate.
+
+## 3. Layers and dependency rules
 
 ```text
 motui
@@ -33,16 +64,16 @@ testing -> runtime, scene, render, interaction
 content -> core, state, scene, render, components
 ```
 
-`import-linter` enforces nine contracts in `pyproject.toml`:
+`import-linter` enforces nine contracts:
 
 | Rule | Meaning |
 |---|---|
-| `core has no I/O` | `motui.core` may not import I/O, terminal, or async modules |
-| `core is a leaf` | core knows no state, scene, render, component, interaction, runtime, or testing layer |
+| `core has no I/O` | core may not import I/O, terminal, or async modules |
+| `core is a leaf` | core knows no higher layer |
 | `state depends only on core` | observable state has no scene or terminal knowledge |
 | `scene depends only on core and state` | layout and hit testing know no renderer or runtime |
 | `render depends only on core and scene` | rendering knows no components or application policy |
-| `interaction depends only on core, state and scene` | routing uses narrow services, not concrete widgets |
+| `interaction depends only on core, state and scene` | routing uses narrow services |
 | `components stay above the runtime boundary` | components never import runtime or testing |
 | `content stays below the runtime boundary` | optional content never imports interaction, runtime, or testing |
 | `production never imports testing` | test helpers are compose-only utilities |
@@ -50,19 +81,19 @@ content -> core, state, scene, render, components
 The root package is a curated facade. Complete APIs live one level deeper, and
 no namespace forwards a name owned by another namespace.
 
-## 2. Modules
+## 4. Modules
 
 ### core
 
 | Module | Responsibility |
 |---|---|
-| `events.py` | `Event`, `KeyEvent`, `MouseEvent`, `PasteEvent`, `ResizeEvent`, `FocusEvent`, `EventSource` |
-| `geom.py` | `Axis`, `Pos`, `Size`, `Rect`, `Insets`; rectangle algebra |
+| `events.py` | events and `EventSource` |
+| `geom.py` | `Axis`, `Pos`, `Size`, `Rect`, `Insets` |
 | `text.py` | width, grapheme clusters, wrapping, fitting, tab normalization |
 | `style.py` | `Color`, `ColorMode`, `Style`, palette quantization |
-| `theme.py` | `Theme`, role groups, `Styles`, shipped theme constructors |
-| `glyphs.py` | `Glyphs`, `Border`, width-audited structural marks |
-| `layout.py` | `Constraints`, `Measurement`, layout policies and alignment enums |
+| `theme.py` | `Theme`, role groups, `Styles`, shipped constructors |
+| `glyphs.py` | `Glyphs`, `Border`, structural marks |
+| `layout.py` | `Constraints`, `Measurement`, layout policies, alignment |
 | `metrics.py` | shared spacing, density, and default row counts |
 
 ### state
@@ -88,20 +119,12 @@ characters, styles, links, and actions, then materializes one `Segment` per
 styled run. `Renderer` paints a retained tree and optional overlays into a
 `Surface`. `Painter` is a pure row differ.
 
-### components
+### components and content
 
-`basic.py`, `text.py`, and `input.py` contain text and input primitives.
-`layout.py`, `containers.py`, and `scroll.py` contain composition and the shared
-`ScrollModel`. `actions.py`, `data.py`, `form.py`, `table.py`, and `tree.py`
-contain controls and shared models. `overlays.py`, `feedback.py`, and
-`presets.py` contain thin compositions and feedback surfaces.
-
-### content
-
-`Code`, `Diff`, and `Markdown` are optional content renderers. `DrawingCanvas`
-and `PixelCanvas` are explicit-size drawing surfaces. `Sparkline` is a compact
-data plot. They live outside the core component facade and may evolve without
-changing the component protocol.
+`components` contains text, input, layout, containers, actions, data, forms,
+feedback, overlays, shared models, and thin presets. `content` contains optional
+`Code`, `Diff`, `Markdown`, `DrawingCanvas`, `PixelCanvas`, and `Sparkline`
+renderers outside the core facade.
 
 ### interaction
 
@@ -124,7 +147,7 @@ flush per frame.
 emulator. `ScriptedEvents` replays input. `snapshot` returns deterministic
 plain text. Production modules never import `motui.testing`.
 
-## 3. Ownership and construction
+## 5. Ownership and construction
 
 | Object | Owns | Constructed by |
 |---|---|---|
@@ -133,7 +156,7 @@ plain text. Production modules never import `motui.testing`.
 | `Node` | identity, children, dirty flags | component |
 | `LayoutBox`, `LayoutTree` | arrangement geometry | `Scene.layout` |
 | `Canvas`, `Surface` | one frame's cells and immutable result | renderer or host |
-| `TableModel`, `TreeModel`, `FormModel`, `ScrollModel` | shared component state | component or host |
+| `ScrollModel`, `TableModel`, `TreeModel`, `FormModel` | shared component state | component or host |
 | `Session` | clock, timers, dirty flag, stopped state | `Application` |
 | `Terminal` | one screen and event source | `Application` or host |
 | `Application` | scene, renderer, router, session, terminal | host |
@@ -142,7 +165,225 @@ Core values are frozen, keyword-only where practical, and defaulted for
 additive growth. `tools/growth.py` proves defaulted fields on `Constraints`,
 `Measurement`, `Rect`, `LayoutBox`, and `Surface` remain additive.
 
-## 4. Lifecycle
+## 6. Normative value rules
+
+- `Pos`, `Size`, `Rect`, `Insets`, `Axis`, `Constraints`, `Measurement`,
+  `Style`, `Theme`, `Styles`, `Glyphs`, `Border`, `Cell`, `Segment`, `Line`,
+  `Surface`, and every event are immutable values.
+- Coordinates are 0-based. `Rect.right` and `Rect.bottom` are exclusive.
+- `Axis.X` divides width; `Axis.Y` divides height. Direction strings are not
+  accepted.
+- `Constraints` has non-negative `min_width`, `max_width`, `min_height`, and
+  optional `max_height`. Inverted ranges raise `ValueError`.
+- `Measurement` returns non-negative width and height and must fit its
+  constraints.
+- `Rect.split(axis, weights, min_size=0)` accepts non-negative shares with a
+  positive sum.
+- Control characters are removed at the content boundary. Tabs normalize to
+  one space.
+- Display width always comes from the shared grapheme and width engine, never
+  from `len()` alone.
+
+## 7. Observable state contract
+
+```python
+class State(Generic[T]):
+    def get(self) -> T: ...
+    def set(self, value: T) -> bool: ...
+    def update(self, fn: Callable[[T], T]) -> bool: ...
+    def subscribe(self, fn: Callable[[T], None]) -> Subscription: ...
+```
+
+- `set()` and `update()` compare by equality first; unchanged values do not
+  notify.
+- Every effective change increments `version` once.
+- `Computed[T]` derives from explicit dependencies and caches until a dependency
+  changes.
+- `Store` groups named states and computed values.
+- `batch()` coalesces multiple changes into one notification pass.
+- Subscriptions are disposable and idempotent.
+- Components bind state to node dirty flags. There is no `__setattr__`
+  invalidation hook.
+
+## 8. Scene and component contract
+
+```python
+class Component(Protocol):
+    def measure(self, constraints: Constraints) -> Measurement: ...
+    def arrange(self, rect: Rect, constraints: Constraints) -> LayoutBox: ...
+    def paint(self, box: LayoutBox, canvas: PaintTarget) -> None: ...
+    def hit_test(self, box: LayoutBox, pos: Pos) -> Hit | None: ...
+```
+
+- `measure` is pure with respect to time, I/O, focus, and scene state.
+- `arrange` places the node and its children and returns an immutable
+  `LayoutBox`.
+- `paint` writes into a clipped target and does not mutate the node.
+- `hit_test` reads the retained `LayoutBox`; it never depends on the last paint
+  call.
+- `PaintTarget` exposes `write`, `fill`, and `clip`. `write` accepts optional
+  `link` and `action` metadata.
+- `Scene.layout()` validates the root measurement, retains the resulting tree,
+  and advances the layout generation.
+- Hit testing walks the retained tree top-down and returns the deepest owning
+  node. A miss is `None`, never a clamped position.
+
+`Node` provides identity, children, version, and independent `measure`,
+`arrange`, and `paint` dirty flags. `mark_dirty()` propagates invalidation to
+ancestors. Components call it explicitly for in-place mutations.
+
+## 9. Row model and surface invariants
+
+```python
+@dataclass(frozen=True, slots=True)
+class Segment:
+    text: str
+    style: Style = Style()
+    link: str | None = None
+    action: str | None = None
+
+@dataclass(frozen=True, slots=True)
+class Cell:
+    char: str = " "
+    style: Style = Style()
+    link: str | None = None
+    action: str | None = None
+```
+
+- `Segment` and `Cell` construction is the content door. Control characters are
+  deleted; a tab becomes one space; empty link/action values become `None`.
+- `link` participates in equality; `action` does not because it never reaches a
+  byte. Both survive style changes, cuts, wraps, and coalescing.
+- `Segment.width` is the display width through the shared text engine.
+- `Line.from_text(text, style=None)` builds one segment; `""` is an empty row.
+- `Line.reflow(mode, width)` is the one width response. `WrapMode` is `WORD`,
+  `CHAR`, `ELLIPSIS`, `CLIP`, or `OVERFLOW`.
+- `Line.pad(width)` appends spaces and never truncates.
+- `Line.fill(width, style)` grows with a style underneath the content.
+- `Line.overlay(base)` paints this row over `base`; a plain unstyled space is
+  transparent.
+- `Surface.of(rows, width)` clips and pads; `Surface.clipped(rows, width)`
+  clips and preserves short rows.
+- `Surface` rows are never wider than `Surface.width`. `OVERFLOW` is a component
+  policy; containers clip at their edge.
+- `Surface.overlay(base)` returns the larger width and height and normalizes the
+  result.
+- `Line` and `Surface` are read-only sequences of their value types.
+
+## 10. Canvas and painter contract
+
+- `Canvas(width, height)` is a clipped mutable buffer for one frame.
+- `Canvas.clip(rect)` returns a view over the same buffer with a narrower clip.
+- `Canvas.write()` drops glyphs that cross the clip and preserves link/action
+  metadata.
+- `Canvas.fill()` fills the clipped intersection of a rectangle.
+- `Canvas.surface()` materializes an immutable `Surface`.
+- `Painter.paint(surface)` returns only changed `(row_index, line)` pairs.
+- `TerminalPainter` writes one payload and flushes once per changed frame. An
+  unchanged frame writes zero bytes.
+
+## 11. Component conventions
+
+- The primary content is the single positional argument; configuration is
+  keyword-only.
+- The common tail is `id`, `state`, `theme`, `styles`, `keymap`, then callbacks.
+- Explicit data pairs such as `Field(name, component)`,
+  `Option(label, value)`, and `ColumnSpec(title, width)` keep their data
+  arguments positional.
+- `Option(label, value)` requires an explicit value. `None` is valid.
+  `Option.label(text)` uses the label as the value.
+- No constructor accepts `focused=True`; focus is runtime state owned by
+  `FocusManager`.
+- Components never infer form values by probing attribute names.
+- Callbacks are typed and component-specific. There is no generic result slot.
+- Disabled or unreachable interaction is a no-op or `False`, never an
+  exception.
+
+## 12. Shared component models
+
+### ScrollModel
+
+`ScrollModel` owns `offset`, `extent`, and `viewport`. `max_offset` is
+`max(0, extent - viewport)`. `scroll_to(row)` clamps and `scroll_by(delta)`
+moves relative to the current offset. `ScrollView` uses this model for its
+clipped child window.
+
+### TableModel
+
+`TableModel` owns rows, stable row ids, selected id, marked ids, and sorting.
+The default id is `row.id` when present, otherwise `str(row)`. Duplicate ids
+raise `ValueError`. Sorting preserves selection by id. `ColumnSpec.sort_key` is
+a typed callback; rendered text is never the sorting key.
+`ColumnSpec.accessor` extracts the displayed value from a row; without it the
+row itself is stringified.
+
+`TableView` virtualizes visible rows and paints a complete four-sided outer
+border by default. `Table` is a convenience component over the model and view.
+
+### TreeModel
+
+`TreeModel` owns nodes, expanded ids, and selected node id. `visible()` yields
+`(node, depth)` pairs in display order. Expansion and selection reference
+stable node ids. `Tree` is a convenience component over `TreeModel` and
+`TreeView`.
+
+### FormModel
+
+`FormModel` owns fields, validation errors, and submission. Each `Field` has an
+explicit `value` accessor and optional validator. Missing accessors raise
+`ValueError`. Submission calls `on_submit(values)` only when validation passes.
+`Form` exposes `focus_targets` and does not mutate child focus flags.
+
+## 13. Interaction contract
+
+- `Command` is a frozen value with `id`, `title`, `handler`, optional group,
+  keybindings, and enabled predicate.
+- `CommandRegistry` rejects duplicate ids and binds command ids to a
+  `KeyContext`.
+- `KeyContextStack` and `OverlayStack` are topmost-first.
+- `FocusManager` owns a stack of `FocusScope` values and the active focus ring.
+- `EventRouter` is first-claim-wins: overlays, key contexts, focused component,
+  drag, then pointer reports.
+- A component hook returns `True` only when it consumes the event.
+- Mouse hit testing is a host operation over `Scene.hit_test()`; the router
+  does not own render-time geometry.
+
+## 14. Runtime and terminal contract
+
+- `Application(root, *, terminal=None, throttle=0.03)` composes a scene,
+  renderer, router, session, and optional terminal.
+- `Session` owns the clock, timers, dirty flag, and stopped state.
+- `TerminalOptions` is frozen and keyword-only: `stream`, `input`, `mouse`,
+  `paste`, `focus_events`, `color_mode`, `sync`, and `screen`.
+- `MouseMode` is `OFF`, `BUTTON`, `DRAG`, or `MOVE`.
+- `Screen` is an ABC with size, liveness, encoding, lifecycle, write, flush,
+  refresh, close, and an optional clipboard hook.
+- `HeadlessScreen` records bytes and never interprets them.
+- `KeyDecoder` converts bytes into typed events; `RawTerminalKeys` owns raw
+  terminal input and restoration.
+- `Application.run()` suppresses `KeyboardInterrupt` after clean teardown.
+- `render_surface()` lays out and renders without writing terminal bytes;
+  `render_now()` renders immediately.
+
+## 15. Component tiers and default style
+
+| Tier | Examples |
+|---|---|
+| Core | text, rich text, input, text area, actions, layout, containers, data, forms, feedback, overlays |
+| Thin presets | choice controls, navigation, menus, command palette, find, toasts, tooltips, shortcut hints, links |
+| Optional content | `Code`, `Diff`, `Markdown`, `DrawingCanvas`, `PixelCanvas`, `Sparkline` |
+
+- `Theme()` and `Theme.terminal()` are the terminal-native default: transparent
+  surfaces and quiet roles.
+- `Theme.signal()` and `Theme.dark()` share the Ink & Signal dark palette.
+- `Theme.light()` is an explicit light theme.
+- `Theme.flat()` removes surface fills and relies on attributes.
+- `Theme.auto(env)` selects light or dark from an explicit environment mapping.
+- Components never hard-code colors, border characters, or glyph seats.
+- `Table` is the exception to quiet borders: its complete four-sided outer
+  border is always present by default.
+
+## 16. Lifecycle
 
 ```text
 Application.run()
@@ -162,27 +403,9 @@ Application.run()
 - `Session.advance(dt)` moves virtual time without sleeping.
 - `every()` and `animation()` schedule absolute deadlines through cancellable
   `Timer` values.
-- One paint is one `TerminalPainter.paint` call: one write and one flush,
-  optionally wrapped in synchronized-update escapes.
-- An unchanged frame writes zero bytes.
+- Callback exceptions propagate after clean terminal teardown.
 
-## 5. State and dirty tracking
-
-Components bind explicit state to their node:
-
-```python
-self.text.subscribe(lambda _value: self.node.mark_dirty())
-```
-
-`Node.mark_dirty()` updates independent `measure`, `arrange`, and `paint`
-flags and propagates invalidation to ancestors. There is no attribute setter
-hook. In-place mutations call `mark_dirty()` explicitly.
-
-`Scene.layout()` validates the root measurement, arranges the tree, retains it,
-and advances the generation. Hit testing reads only the retained tree, so it
-works before paint and cannot drift from render-time side effects.
-
-## 6. Rendering pipeline
+## 17. Rendering pipeline
 
 ```text
 Component.measure(Constraints) -> Measurement
@@ -194,66 +417,11 @@ TerminalPainter.paint(Surface) -> changed rows -> Screen
 
 `Canvas.write()` sanitizes content once per write, clips geometrically, and
 stores primitive arrays. `Canvas.surface()` creates one segment per styled run.
-`Surface.of()` and `Surface.clipped()` remain the public immutable builders.
-
 `TerminalPainter` trims trailing unstyled filler because each row is cleared
 before writing. This avoids autowrap at the right edge and reduces bytes without
 changing visible output.
 
-## 7. Interaction model
-
-`EventRouter.dispatch()` is first-claim-wins:
-
-1. open overlays, newest first;
-2. key contexts, newest first;
-3. the focused component's typed hook or activation fallback;
-4. drag reports while a drag is active;
-5. pointer reports for the host to resolve against the retained hit tree.
-
-Components declare capabilities such as `focusable` and `activatable` and
-implement typed hooks such as `on_key`, `on_paste`, and `on_click`. A hook
-returns `True` only when it consumes the event.
-
-`FocusManager` owns scopes and the active focus ring. `OverlayStack` owns modal
-ordering. `Pointer` and `DragController` hold interaction state. None of these
-services reaches into `Application` private fields.
-
-## 8. Component model
-
-Complex components share models:
-
-| Model | Owns |
-|---|---|
-| `ScrollModel` | offset, content extent, viewport |
-| `TableModel` | rows, stable ids, selection, marks, sorting |
-| `TreeModel` | nodes, expanded ids, selected id, visible flattening |
-| `FormModel` | fields, validation errors, submission |
-| `SelectionMode` | single, multiple, and toggle selection vocabulary |
-
-`Select` and `MultiSelect` share one option view. `RadioGroup` and
-`CheckboxGroup` are marker presets. `ComboBox` and `Autocomplete` share the
-editable filter model. `Table` and `Tree` are convenience components over their
-models and virtualized views.
-
-All components start unfocused. Constructors do not accept `focused=True`.
-Forms expose `focus_targets` rather than mutating child focus flags. Dialogs
-and overlays are ordinary components composed by the runtime.
-
-## 9. Public API conventions
-
-- Primary content is the single positional argument; configuration is
-  keyword-only.
-- The common tail is `id`, `state`, `theme`, `styles`, `keymap`, then callbacks.
-- `Option(label, value)` requires an explicit value; `Option.label(text)` is
-  the label-as-value shortcut.
-- Callbacks are typed and component-specific. There is no generic result slot.
-- `request_render()` schedules a frame; `render_now()` renders immediately.
-- Invalid values raise `ValueError`; missing ids raise `KeyError`; lifecycle
-  misuse raises `RuntimeError`; disabled or unreachable interaction is a no-op.
-
-## 10. Performance model
-
-The renderer is designed around these budgets:
+## 18. Performance model
 
 | Workload | Target |
 |---|---|
@@ -268,10 +436,53 @@ The hot path avoids per-cell dataclasses, repeated width scans, and per-cell
 segments. Width measurement is cached, blank rows share defaults, and table
 and tree views materialize only visible rows.
 
-`tools/framebench.py` records p50/p95 and a deterministic render hash. Timing
-numbers are diagnostics; semantic goldens and API snapshots are exact gates.
+`tools/framebench.py --check-budgets` records p50/p95, enforces these budgets,
+and prints a deterministic render hash. Semantic goldens and API snapshots are
+exact gates.
 
-## 11. Extension points
+## 19. Testing strategy
+
+- Core values, state, scene, render, interaction, runtime, components, and
+  content have focused unit tests.
+- `headless_app` exercises the real application pipeline without a TTY.
+- `ScriptedEvents` replays input without sleeping.
+- `Emulator` rebuilds the cell grid from painter bytes.
+- Six Signal Lab semantic goldens pin visible output.
+- `tools/api.py` pins exported names and selected method signatures.
+- `tools/growth.py` proves defaulted value fields remain additive.
+- Core and demo wheels are built and installed into a temporary environment for
+  smoke testing.
+
+## 20. Errors
+
+| Situation | Answer |
+|---|---|
+| Invalid argument value or enum | `ValueError` |
+| Missing node, command, or state id | `KeyError` |
+| Wrong container or lifecycle operation | `RuntimeError` |
+| Duplicate node or row id | `ValueError` |
+| Invalid terminal configuration | `ValueError` |
+| Disabled or unreachable interaction | no-op / `False` |
+| Component callback exception | propagate; runtime tears down cleanly |
+
+## 21. Public surface
+
+| Namespace | Responsibility |
+|---|---|
+| `motui.core` | immutable values and pure functions |
+| `motui.state` | observable state |
+| `motui.scene` | retained layout and hit trees |
+| `motui.render` | surfaces, canvas, painter |
+| `motui.components` | core components and thin presets |
+| `motui.content` | optional content and drawing components |
+| `motui.interaction` | commands, focus, overlays, routing |
+| `motui.runtime` | application/session and terminal edge |
+| `motui.testing` | headless harness, emulator, snapshots |
+
+The root facade is intentionally small. There are no alias modules, deprecated
+spellings, forwarding packages, or compatibility shims.
+
+## 22. Extension points
 
 | Add | Do this |
 |---|---|
@@ -284,9 +495,7 @@ numbers are diagnostics; semantic goldens and API snapshots are exact gates.
 | a theme | use `dataclasses.replace` or `Theme.from_palette` |
 | optional content | add it to `motui.content` without changing the component protocol |
 
-## 12. Deliberate non-goals
+## 23. Architecture decisions
 
-MotUI 3 does not provide a compatibility layer, a message bus, implicit
-attribute invalidation, a generic `take()` result slot, terminal media
-protocols, or a monolithic widget base class. The external demo is an example
-consumer, not part of the library contract.
+The current 3.0 decisions are recorded in [ADR-031](adr/ADR-031.md) through
+[ADR-036](adr/ADR-036.md). The [ADR index](adr/README.md) is the complete list.

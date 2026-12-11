@@ -60,9 +60,6 @@ motui-demo = { path = "demo", editable = true }
 [tool.hatch.build.targets.wheel]
 packages = ["src/motui"]
 
-[tool.hatch.build.targets.sdist]
-exclude = ["/specs"]
-
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 timeout = 30
@@ -71,8 +68,7 @@ testpaths = ["tests"]
 [tool.ruff]
 line-length = 100
 target-version = "py312"
-# Historical specification probes are not shipped source.
-exclude = ["specs", "dist"]
+exclude = ["dist"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]

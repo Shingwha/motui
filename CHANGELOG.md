@@ -84,7 +84,7 @@ The 3.0 benchmark budgets are met locally:
 
 ### Documentation
 
-- Rewrote `README`, `ARCHITECTURE`, `CONTRACT`, `WIDGETS`, `MIGRATION`,
+- Rewrote `README`, `ARCHITECTURE`, `COMPONENTS`, `MIGRATION`,
   `CONTRIBUTING`, and the ADR index for the 3.0 model.
 - Added ADR-031 through ADR-036 for retained layout, explicit state,
   capability protocols, typed callbacks, component tiers, and the external

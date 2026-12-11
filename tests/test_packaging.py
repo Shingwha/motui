@@ -53,7 +53,7 @@ def test_the_distribution_metadata_is_the_release_contract():
     assert (ROOT / project["readme"]).is_file()
     assert project["requires-python"] == ">= 3.12"
     targets = _pyproject()["tool"]["hatch"]["build"]["targets"]
-    assert targets["sdist"]["exclude"] == ["/specs"]
+    assert targets.get("sdist", {}).get("exclude", []) == []
     assert "exclude" not in targets["wheel"]
 
 

@@ -1,11 +1,11 @@
-# Widgets
+# Components
 
 MotUI 3 separates core components, thin presets, and optional content. Every
 component implements the same four-method scene protocol; interaction is added
 through capability attributes and typed hooks. There is no generic result slot
 and no deep widget inheritance tree.
 
-The normative rules are in [CONTRACT](CONTRACT.md).
+The normative rules are in [ARCHITECTURE](ARCHITECTURE.md).
 
 ## Conventions
 

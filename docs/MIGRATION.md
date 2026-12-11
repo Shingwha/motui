@@ -3,8 +3,7 @@
 MotUI 3.0 is intentionally incompatible. There are no aliases, deprecated
 spellings, forwarding modules, or legacy arguments. This page maps the old
 model to the new one; the current API is defined by
-[CONTRACT](CONTRACT.md), [WIDGETS](WIDGETS.md), and
-[ARCHITECTURE](ARCHITECTURE.md).
+[ARCHITECTURE](ARCHITECTURE.md) and [COMPONENTS](COMPONENTS.md).
 
 ## 1. One-page model map
 

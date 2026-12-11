@@ -263,9 +263,8 @@ uv run --project demo python -m motui_demo
 
 ## Docs
 
-- [ARCHITECTURE](docs/ARCHITECTURE.md) — layers, ownership, lifecycle, and extension points.
-- [CONTRACT](docs/CONTRACT.md) — normative values, protocols, and invariants.
-- [WIDGETS](docs/WIDGETS.md) — component catalogue and composition rules.
+- [ARCHITECTURE](docs/ARCHITECTURE.md) — architecture, normative contracts, lifecycle, and performance.
+- [COMPONENTS](docs/COMPONENTS.md) — component catalogue and composition rules.
 - [MIGRATION](docs/MIGRATION.md) — the 2.x to 3.0 name and behavior map.
 - [ADRs](docs/adr/README.md) — accepted architecture decisions.
 - [CONTRIBUTING](CONTRIBUTING.md) — gates, commit style, and release process.

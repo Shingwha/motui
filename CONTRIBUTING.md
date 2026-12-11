@@ -46,7 +46,7 @@ tests/
   golden/semantic/  Signal Lab cell-grid snapshots
 demo/               separate motui-demo distribution
 tools/              API, semantic, benchmark, growth, and wheel-smoke tools
-docs/               architecture, contract, widgets, migration, ADRs, releases
+docs/               architecture and contract, components, migration, ADRs
 ```
 
 `import-linter` enforces nine structural contracts in `pyproject.toml`. If a
@@ -130,7 +130,7 @@ release: publish MotUI 3.0.0
    assignment.
 4. Add typed callbacks and shared models instead of a new result mechanism.
 5. Add rendering, interaction, clipping, and boundary tests.
-6. Add a catalogue entry in [`docs/WIDGETS.md`](docs/WIDGETS.md).
+6. Add a catalogue entry in [`docs/COMPONENTS.md`](docs/COMPONENTS.md).
 7. Update the owning facade and API snapshot when the component is public.
 
 Optional parsers and drawing surfaces belong in `motui.content`; thin presets
@@ -168,12 +168,11 @@ The release is a two-distribution bundle and waits for an explicit go-ahead:
 1. On `main`, every gate and CI job is green.
 2. Confirm `3.0.0` in both `pyproject.toml` files, both source fallbacks, and
    `uv.lock`.
-3. Update [`CHANGELOG.md`](CHANGELOG.md) and
-   [`docs/releases/3.0.0.md`](docs/releases/3.0.0.md).
+3. Update [`CHANGELOG.md`](CHANGELOG.md).
 4. Commit the release bundle, push, and wait for green CI.
 5. Create an annotated `v3.0.0` tag and push it. `release.yml` builds both
    packages on Linux and Windows and publishes through PyPI trusted publishing.
-6. Create the GitHub release from the notes file.
+6. Create the GitHub release from the changelog entry.
 7. Verify a scratch install of both wheels and run the demo list command.
 
 A published version cannot be re-uploaded. A broken release is yanked and fixed
