@@ -1,413 +1,215 @@
-# Migration: 1.x to 2.1.2
+# Migration: MotUI 2.x to 3.0
 
-2.0 and 2.1 are breaking releases. There are no shims or forwarding
-modules: a removed name is gone, and this page is the one place that maps
-the old vocabulary to the new one. The current API is described by
-[CONTRACT](CONTRACT.md), [WIDGETS](WIDGETS.md) and [ARCHITECTURE](ARCHITECTURE.md).
+MotUI 3.0 is intentionally incompatible. There are no aliases, deprecated
+spellings, forwarding modules, or legacy arguments. This page maps the old
+model to the new one; the current API is defined by
+[CONTRACT](CONTRACT.md), [WIDGETS](WIDGETS.md), and
+[ARCHITECTURE](ARCHITECTURE.md).
 
-## 1. One-page name table
+## 1. One-page model map
 
-| 1.x | 2.0 | Notes |
+| 2.x | 3.0 | Notes |
 |---|---|---|
-| `render(width: int) -> list[Line]` | `render(c: Constraints) -> Surface` | `Constraints` carries `width` and an optional `max_height` |
-| `Block` | `Section` | `Section.id` and `Section.widget`; there is no `.component` alias |
-| `pin="top"` / `pin="bottom"` | `placement=Placement.TOP` / `Placement.BOTTOM` | `pin=` is removed; a non-`Placement` raises `ValueError` |
-| `TUI` | `Runtime` + `Workspace` + `Terminal` | `App.runtime`, `App.workspace`, `App.terminal` |
-| `App.tui` | `App.runtime` (session) or `App.workspace` (content) | |
-| `Revisioned.revision()` | automatic `Widget.touch()` / `widget.generation` | the section row cache reads `generation`; no snapshot method |
-| `Themed` | `Widget` + `theme` / `styles`, resolved through `Theme.group(name)` | there is no `Themed` base or `style()` accessor |
-| `take_result()` | `take()` | reading clears; `None` means nothing pending |
-| `Resultful` | `HasResult` (`motui.widgets.base`) | runtime-checkable protocol |
-| `handle(event)` | `on_key` / `on_mouse` / `on_paste` / `on_resize` / `on_focus` | typed hooks |
-| `Clickable` / `Activable` / ... | `clickable` / `activatable` / `focusable` / `hoverable` | capability attributes |
-| `Clickable.click(row, col)` | `on_click(pos: Pos)` | |
-| `ScrollView` | `ScrollPanel(axis="y" \| "x" \| "both")` | `ScrollView` is no longer shipped |
-| `ScrollState` | `Scroll` / `ScrollAxis` | `ScrollPanel.scroll` and `Viewport.scroll` answer `Scroll` |
-| `RowRange` | `RowSpan(first, last)` (`motui.kernel.layout`) | inclusive screen-row range |
-| `split("vertical")` | `split(Axis.X)` | strings are rejected with `ValueError` |
-| `split("horizontal")` | `split(Axis.Y)` | strings are rejected with `ValueError` |
-| `ratios=` | `weights=` | `ratios` is removed |
-| `dock(edge="bottom")` | `dock(placement=Placement.BOTTOM)` | `edge` is removed |
-| `EveryHandle` | `Timer` | returned by `Runtime.every` / `App.every` |
-| `fit` / `fill` / `fuse` / `overlay` / `rest` free functions | `Line.clip` / `reflow` / `pad` / `fill` / `merge_span` | the old application-level functions are gone; `fuse`/`overlay`/`rest` remain kernel-private helpers |
-| `cut_line` / `slice_line` / `wrap_line` | `Line.clip` / `reflow` | the module functions remain at the kernel seam |
-| `action_at` | `action_at` (kernel) or `Text.take()` | inline payload lookup |
-| `highlight` / `extract` | `highlight` / `extract` in `motui.kernel.selection` | functions over a `Selection` |
-| `descend` / `descend_chain` | the same functions in `motui.kernel.document` | |
-| `mark_prefix` | `MarkSet` + the glyph seat helpers | `mark_prefix` is no longer facade-exported |
-| `visible_width` | `text.width` | `visible_width` remains a kernel alias |
-| `Command(name, description, ...)` | `Command(name=..., group=..., description=..., keys=..., handler=...)` | keyword-only; `group` is first-class |
-| `open_palette(list[object])` | `open_palette(registry: CommandRegistry)` | any other type raises `TypeError` |
-| `Table(wrap=True/False)` | `Table(cell_wrap=WrapMode.WORD)` or `WrapMode.OVERFLOW` | `OVERFLOW` for a horizontal `ScrollPanel` |
-| `App(mouse=, hover=, color_mode=, focus_events=, sync=, keys=, screen=)` | `App(terminal=TerminalOptions(...))` | the old arguments are removed, not folded |
-| `App.remove(id)` | `App.remove(section)` | takes the `Section` value `add` answered |
-| `set_focus_targets(...)` | `focusable = True` on widgets | the ring is derived from the tree |
-| `ClampedCursor` | the per-view index attributes (`index`, `selected`) | no shared cursor value |
-| `handle`-style demo topics / `Topic` registry | the ten-scene showcase (`demo/`) | the topic tour is gone |
+| `App` | `Application` | high-level entry; owns scene, renderer, router, session, terminal |
+| `Runtime` / driver / pump | `Application` + `Session` | session owns time, timers, dirty state, lifecycle |
+| `Workspace` / `Document` / `Section` / `Pane` / `Frame` | `Scene` + `Node` + `LayoutTree` | retained geometry replaces render-side composition state |
+| `motui.kernel` | `motui.core`, `motui.state`, `motui.scene`, `motui.render` | values, observability, layout, and rendering are separate |
+| `motui.widgets` | `motui.components` | core components and thin presets |
+| `motui.terminal` | `motui.runtime` | screens, decoder, raw input, ANSI rendering, application loop |
+| `motui.pixel` / `PixelCanvas` | `motui.content.PixelCanvas` | optional content surface, outside the core facade |
+| `Widget` base hierarchy | `Component` protocol + `Node` | capabilities and shared models replace deep inheritance |
+| `render(Constraints) -> Surface` | `measure` + `arrange` + `paint` | explicit phases produce retained `LayoutBox` geometry |
+| `Widget.touch()` / `generation` | `State` subscriptions + `Node.mark_dirty()` | no `__setattr__` invalidation |
+| `take()` / one-shot result slot | typed callbacks + readable state | no generic result mechanism |
+| `refresh` / `invalidate` | `request_render()` | schedule a frame |
+| `paint_now()` | `render_now()` | render immediately |
+| `ScrollPanel` | `ScrollView` + `ScrollModel` | one shared scroll model |
+| `Table` monolithic widget | `TableModel` + `ColumnSpec` + `TableView` | `Table` remains a convenience component |
+| `Tree` monolithic widget | `TreeModel` + `TreeNode` + `TreeView` | `Tree` remains a convenience component |
+| `DEFAULT_THEME` / `Theme()` dark | `Theme.terminal()` | quiet terminal-native default |
+| Ink & Signal default | `Theme.signal()` | explicit showcase theme |
+| `headless_tui` / `Harness` | `headless_app` / `HeadlessApp` | real application over a headless screen and emulator |
+| `snapshot(tui)` document stanzas | `snapshot(app)` plain frame text | deterministic visible output |
+| `python -m motui` demo | `python -m motui_demo` | demo is a separate distribution |
 
-## 2. 2.0 to 2.1: PixelCanvas is new, the showcase is reworked
-
-2.1 adds the sub-cell `PixelCanvas` and its `motui.pixel` engine; there was
-no pixel API in 2.0 to migrate from. The pixel surface is provisional in
-2.1: it may change in a minor until it is frozen. The stable 2.x core
-(kernel without pixel, terminal, widgets without `PixelCanvas`, app) is
-unchanged, and the 2.0 public surface has no removals. The demo is not a
-public contract.
-
-| 2.1 surface | What it is | Notes |
-|---|---|---|
-| `PixelCanvas(width, height, *, marker, palette)` | a sub-cell widget with art over fill | `marker` is `Marker.BRAILLE` or `Marker.HALF` |
-| `PixelCanvas.plot/erase/stamp/line/rect/disc/ring/clear/decay` | one verb set for both layers | `heat` is a keyword; `layer=LayerName.ART` by default |
-| `LayerName.ART` / `LayerName.FILL` | layer selection | the fill layer is always quantized as half blocks |
-| `PixelCanvas.pixel_width` / `pixel_height` | sub-cell geometry | the rasters themselves are private |
-| `PixelCanvas.marker` | validated marker property | assignment touches the widget |
-| `motui.pixel.Raster` | the mutable sub-cell grid | `at()` is the one read door; private slot/heat grids |
-| `motui.pixel.quantize` | layered rasters to kernel `Line`s | first layer with ink in a cell owns it |
-| `motui.pixel.PixelPalette` | main/cool color pairs plus optional bg | fresh ink is main, cooled ink is cool |
-| `motui.pixel.PixelLayer(raster, Marker...)` | one layer value | not a bare tuple |
-
-Demo-internal changes (not a public API):
-
-| 2.0 demo path | 2.1 demo path | Notes |
-|---|---|---|
-| `demo.showcase` imports | `demo.sections` / `demo.shell` / `demo.registry` | the compatibility module is deleted |
-| `demo.PAGE_PHASE` for every scene | `SceneSpec.preview_phase` | motion records at 96; most scenes at 20 |
-| `Showcase.switch` resets a scene by convention | `Scene.enter()` is the one reset door | the shell calls it on entry and seek rewinds |
-| `demo.art` helpers | `demo/sections/splash/font.py` and `demo/common.py` | `big_text` and `gradient_styles` are deleted |
-
-## 3. 2.1.0 to 2.1.2: one widget vocabulary
-
-2.1.2 is the one breaking widget pass inside 2.x. It aligns the component
-library on one constructor rule, one state vocabulary, one verb set and one
-style model. There are no shims; the old spelling is gone.
-
-### 3.1 Constructors
-
-The primary content is the one positional argument; configuration is
-keyword-only; the style tail runs `glyphs, theme, styles, keymap`.
-
-| 2.1.0 | 2.1.2 |
-|---|---|
-| `Tabs(tabs)` | `Tabs(items)` |
-| `MenuBar(items)` / `NavList(items)` | unchanged |
-| `RadioGroup(labels)` | `RadioGroup(options)` |
-| `CheckboxGroup(labels)` | `CheckboxGroup(options)` |
-| `Table(headers, rows)` | `Table(rows, headers=...)` |
-| `Tree(root_nodes)` | `Tree(nodes)` |
-| `TreeNode(..., expanded=True)` | `TreeNode(..., open=True)` |
-| `Dialog(title, body, buttons)` | `Dialog(body, title=..., buttons=...)` |
-| `Collapsible(title, body)` | `Collapsible(body, title=...)` |
-| `Canvas(width, height, marker=...)` | `Canvas(*, width=..., height=..., plot_marker=...)` |
-| `PixelCanvas(width, height, palette=...)` | `PixelCanvas(*, width=..., height=..., palette=None)` |
-| `ProgressBar(fraction)` | `ProgressBar(value, *, maximum=1.0)` |
-| `Select(..., commit=True)` | `Select(..., window=...)`; movement never commits |
-| `ContextMenu(..., **kwargs)` | explicit `ContextMenu(options, *, title, max_rows, glyphs, theme, styles)` |
-
-### 3.2 State
-
-| 2.1.0 | 2.1.2 |
-|---|---|
-| `Tree.root_nodes` | `Tree.nodes` |
-| `TreeNode.expanded` | `TreeNode.open` |
-| `ComboBox.is_open` + `open()`/`close()` | `ComboBox.open` (bool property) + `toggle()` |
-| `Table.index: int \| None` | `Table.index: int`; `Table.selected` is the row |
-| `Tree.selected` (cursor node) | `Tree.index` (visible row) + `Tree.selected` (node) |
-| `RadioGroup.selected -> str` | `selected -> Option`; public `labels` removed |
-| `ProgressBar.fraction = x` | `value = x`; `fraction` is read-only |
-| `Slider.take()` | removed; `value` is the state |
-
-`index` is always an int (0 for an empty collection); `selected` is always
-the item object or `None`; `marked` is a `MarkSet` of source-row indices.
-
-### 3.3 Verbs and results
-
-`on_action` routes exactly
-`prev / next / first / last / page_prev / page_next / activate / toggle /
-open / close`. `on_action("activate")` delegates `activate()`;
-`on_action("toggle")` delegates `toggle()`. Movement and selection clear a
-pending result; only activation and toggling write one. `take()` reads once
-and clears.
-
-| Component family | `take()` returns |
-|---|---|
-| Button / Link | bool (pressed) |
-| Checkbox / Collapsible | bool (new checked/open) |
-| Select / RadioGroup / Autocomplete / ComboBox / ContextMenu | the option value |
-| MultiSelect / CheckboxGroup | the marked values, in row order |
-| List | the activated item |
-| Table | the activated row |
-| Tree | the activated node |
-| Tabs / MenuBar / NavList | the activated label |
-| Form | the submitted dict |
-| Dialog | the button value |
-| Text / Markdown | the inline-action payload |
-| Slider / Input / Editor | no `take()` |
-
-### 3.4 Keymaps
-
-`CURSOR_KEYMAP` is the one table: up/left = prev, down/right = next,
-home = first, end = last, page_up/down = page_prev/page_next. `Widget`
-installs an instance copy from the class table, so rebinding one widget does
-not touch the class. `Tree` replaces left/right with close/open. Enter and
-space activation is the focus layer's fallback; components no longer bind
-`enter` themselves. Text fields keep their own `TextBuffer` key table.
-
-### 3.5 Styles
-
-| 2.1.0 | 2.1.2 |
-|---|---|
-| `ControlStyles.base` / `band()` | removed; `SurfaceStyles.control` + `ControlStyles.overlay()` |
-| `Button` base band | `ButtonKind.NEUTRAL/PRIMARY/GHOST/DANGER` via `action_band` |
-| `ButtonSpec(danger=True)` | `ButtonSpec(kind=ButtonKind.DANGER)` |
-| Input/Editor plain rows | `surfaces.control` field floor; hover overlay |
-| Link focus | bold + underline (+ reverse) |
-| Dialog interior | `surfaces.raised` |
-
-`SurfaceStyles` also gains `accent`, `danger` and `inactive`.
-`Theme.flat()` maps every new surface to `NONE` and the control states to
-underline/bold/reverse/dim.
-
-### 3.6 Composition and drawing
-
-| 2.1.0 | 2.1.2 |
-|---|---|
-| manual row splicing for overlays | `Line.overlay` / `Surface.overlay` |
-| no z-order container | `Stack(children)` (bottom to top, interactive-first hits) |
-| no alignment container | `Align(child, horizontal=..., vertical=...)` |
-| `Canvas`/`PixelCanvas` resize inside render | `Drawing`: `resize`/`fit` explicit, `surface()` cached, `render` clips only |
-| `Canvas.marker` | `Canvas.plot_marker` |
-
-### 3.7 Checklist
-
-1. Change `Table(headers, rows)` to `Table(rows, headers=...)` and read
-   `take()` as a row.
-2. Rename `Tree.root_nodes`/`TreeNode.expanded` to `nodes`/`open`; move
-   cursor code to `index`/`select`.
-3. Replace `ComboBox.is_open`/`open()`/`close()` with `open`/`toggle()`.
-4. Update `RadioGroup`/`CheckboxGroup` to `options`; `selected` is an
-   `Option`.
-5. Replace `ProgressBar.fraction =` with `value =`; delete `Slider.take()`.
-6. Pass `Dialog(body, title=..., buttons=...)` and
-   `Collapsible(body, title=...)`.
-7. Make `Canvas`/`PixelCanvas` keyword-only; call `resize`/`fit` before
-   `render`.
-8. Move Button styling to `kind=` and `ButtonSpec(kind=...)`.
-9. Route activation through `activate()`; the focus layer supplies
-   enter/space.
-
-## 4. Recipes
-
-### 3.1 App and terminal options
+## 2. Application and session
 
 ```python
-# 1.x
-app = App(theme=Theme.dark(), mouse=True, hover=True, throttle=0.03)
+# 2.x
+from motui import App
+from motui.terminal import HeadlessScreen, TerminalOptions
 
-# 2.0
-from motui import App, Theme
-from motui.terminal import MouseMode, TerminalOptions
+app = App(terminal=TerminalOptions(screen=HeadlessScreen(80, 24)), auto=False)
+app.add(Text("hello"))
+app.paint_now()
 
-app = App(
-    theme=Theme.dark(),
-    terminal=TerminalOptions(mouse=MouseMode.MOVE),
-    throttle=0.03,
+# 3.0
+from motui import Application, Text
+from motui.runtime import HeadlessScreen, TerminalOptions
+
+app = Application(Text("hello"), terminal=TerminalOptions(screen=HeadlessScreen(80, 24)))
+app.render_now()
+```
+
+`Application` has no workspace/document facade. Compose content with `Column`,
+`Row`, `Flow`, `Split`, `Panel`, and `ScrollView`. Use `Session.every()` or
+`Application.every()` for timers and `Session.advance(dt)` in tests.
+
+## 3. Custom components
+
+```python
+# 2.x
+class Counter(Widget):
+    def render(self, c: Constraints) -> Surface:
+        return Surface.clipped([Line.from_text(str(self.count))], c.width)
+
+# 3.0
+from motui.core import Constraints, Measurement, Pos, Rect
+from motui.scene import Component, LayoutBox
+
+
+class Counter:
+    def measure(self, constraints: Constraints) -> Measurement:
+        return Measurement(width=min(8, constraints.max_width), height=1)
+
+    def arrange(self, rect: Rect, constraints: Constraints) -> LayoutBox:
+        return LayoutBox(self, rect, rect, rect)
+
+    def paint(self, box: LayoutBox, canvas) -> None:
+        canvas.write(box.rect.origin, str(self.count))
+
+    def hit_test(self, box: LayoutBox, pos: Pos):
+        return None
+```
+
+A component does not need a base class. Add `Node` when it needs identity,
+children, or dirty flags.
+
+## 4. State and callbacks
+
+```python
+# 2.x
+value = select.take()
+
+# 3.0
+selected = State(0)
+picker = Select(["low", "high"], selected, on_change=handle_value)
+```
+
+State stays readable after callbacks. `None` is a valid `Option` value:
+
+```python
+Option("Any", None)
+Option.label("Any")  # label and value are both "Any"
+```
+
+Constructing `Option("Any")` without a value is an error.
+
+## 5. Tables and trees
+
+```python
+# 2.x
+table = Table(rows, headers=["name", "status"])
+row = table.take()
+
+# 3.0
+from motui.components import ColumnSpec, TableModel, TableView
+
+model = TableModel(rows, id_key=lambda row: row[0])
+table = TableView(
+    model,
+    [
+        ColumnSpec("name", width=12, sort_key=lambda row: row[0]),
+        ColumnSpec("status", width=10),
+    ],
+    on_activate=handle_row,
 )
 ```
 
-`MouseMode.OFF` replaces `mouse=False`; `MouseMode.MOVE` replaces
-`mouse=True, hover=True`; `MouseMode.DRAG` replaces `mouse=True,
-hover=False`. `focus_events`, `sync`, `color_mode`, `stream`, `input` and
-`screen` are fields of the same value. `App` accepts no other terminal
-arguments.
+Selection and marks reference stable ids. Sorting preserves the selected id.
+`Table` is available as a convenience component when explicit columns are not
+needed.
 
-### 3.2 Document, sections and panes
+Trees follow the same split:
 
 ```python
-# 1.x
-block_id = app.add(Text("hello"))
-component = app.get(block_id)
-app.tui.split("vertical", ratios=(1, 2))
-app.tui.dock(StatusLine(left=("ready",)), edge="bottom")
+from motui.components import TreeModel, TreeNode, TreeView
 
-# 2.0
-from motui.kernel import Axis
-from motui.kernel.document import Placement
-
-section = app.add(Text("hello"))
-assert section.widget is app.get(section.id).widget
-left, right = app.split(Axis.X, weights=(1, 2))
-app.dock(StatusLine(left=("ready",)), placement=Placement.BOTTOM)
+model = TreeModel([TreeNode("root", "Root", (TreeNode("child", "Child"),))])
+view = TreeView(model)
 ```
 
-A fill is a sizing, not a separate document type:
+## 6. Scrolling and forms
 
 ```python
-from motui.kernel.document import Sizing
+# 2.x
+panel = ScrollPanel(child, axis="y", height=8)
+panel.scroll_down(1)
 
-app.add(game, sizing=Sizing.FILL)   # or: app.fill(game)
+# 3.0
+from motui.components import ScrollModel, ScrollView
+
+model = ScrollModel()
+view = ScrollView(child, height=8, model=model)
+view.scroll_by_rows(1)
 ```
 
-The content doors are `App`, `Workspace` and `Pane`; `Runtime` has no
-`add`, `get`, `split`, `dock`, `fill` or `rows` of its own.
-
-### 3.3 A custom component
+Forms use explicit accessors:
 
 ```python
-# 1.x
-class Counter(Widget):
-    def render(self, width):
-        return [Line.from_text(f"count: {self.count}")]
-    def handle(self, event):
-        if event.key == "enter":
-            self.count += 1
-            return True
-        return False
+from motui import Field, Form, Input
+from motui.state import State
 
-# 2.0
-from motui.kernel import Constraints, Line, Surface
-from motui.widgets import Widget
-
-class Counter(Widget):
-    focusable = True
-    activatable = True
-    keymap = {"enter": "activate"}
-
-    def on_action(self, name: str) -> bool:
-        if name != "activate":
-            return False
-        self.count += 1            # the setter calls touch()
-        return True
-
-    def render(self, c: Constraints) -> Surface:
-        return Surface.clipped([Line.from_text(f"count: {self.count}")], c.width)
+name = State("")
+form = Form(
+    [Field("name", Input(name), label="Name", value=name.get)],
+    on_submit=handle_values,
+)
 ```
 
-A pure renderer does not need `Widget`; one `render(c) -> Surface` method is
-the whole `Component` protocol. A pure component is not cached; subclass
-`Widget` when you want `touch()`/`generation` invalidation.
+`Form.focus_targets` exposes fields for a host-owned `FocusScope`; the form no
+longer mirrors its cursor onto child `focused` attributes.
 
-### 3.4 One-shot results and tree collection
-
-```python
-# 1.x
-if (picked := select.take_result()) is not None:
-    handle(picked)
-
-# 2.0
-if (picked := select.take()) is not None:
-    handle(picked)
-
-from motui.widgets.base import HasResult
-
-for widget in app.walk():
-    if isinstance(widget, HasResult) and (value := widget.take()) is not None:
-        handle(value)
-```
-
-`None` means "no pending result"; `False`, `0` and `""` are real results.
-State attributes (`selected`, `checked`, `text`, `open`) are not cleared by
-`take()`.
-
-### 3.5 A custom screen
+## 7. Testing
 
 ```python
-from motui.terminal import HeadlessScreen, Screen, TerminalOptions
-from motui import App
-
-class MyScreen(HeadlessScreen):
-    def write(self, s: str) -> None:
-        super().write(s)
-        # forward, record or mirror the frame
-
-app = App(terminal=TerminalOptions(screen=MyScreen(80, 24)))
-```
-
-Subclass `Screen` (directly or through `HeadlessScreen`). `enter`, `leave`,
-`write`, `flush`, `refresh_size` and `close` are the lifecycle;
-`copy_to_clipboard` has a declining default, so override it only if the
-screen owns that write.
-
-### 3.6 Theme and per-widget styles
-
-```python
-# 1.x
-Widget(theme=...)
-
-# 2.0
-from dataclasses import replace
-from motui import DEFAULT_THEME, List, Style, Styles
-
-rows = replace(DEFAULT_THEME.rows, active=Style(bg="#264f78"))
-listing = List(items, styles=Styles(rows=rows))
-```
-
-`Styles` replaces whole role groups; `theme` stays the inherited value. A
-widget reads a group at render time through `self.group(name)`, which calls
-`Theme.group`; a theme assignment repaints an already mounted UI. Build
-variants with `dataclasses.replace` or `Theme.from_palette(ColorPalette(...))`.
-
-### 3.7 Tests
-
-```python
-# 1.x
+# 2.x
 tui = headless_tui(80, 24)
-tui.paint()
-
-# 2.0
-from motui import Text, headless_tui
-from motui.testing import Emulator
-
-tui = headless_tui(80, 24)     # a Harness: content -> workspace, session -> runtime
 tui.add(Text("hello"))
 tui.paint()
 
-assert "hello" in "\n".join(row.text for row in tui.rows)
+# 3.0
+from motui import Text
+from motui.testing import headless_app
 
-screen = Emulator(80, 24)
-screen.feed(tui.screen.output)
-assert screen.cell(0, 0).char == "h"
+harness = headless_app(Text("hello"), width=80, height=24)
+assert "hello" in harness.text()
 ```
 
-`tui.runtime` is the `Runtime`, `tui.workspace` the `Workspace`, and
-`tui.rows` resolves to `workspace.rows`. `Runtime.advance(dt)` replays time
-without sleeping. `ScriptedEvents` replays a fixed event sequence.
-`snapshot(tui)` renders the document as structured plain text.
+`HeadlessApp.app` is the real `Application`, `screen` records bytes, and
+`emulator` rebuilds the visible cell grid. `ScriptedEvents` replays input
+without sleeping.
 
-## 5. Removed names
+## 8. Demo
 
-These are gone from the public surface and from the source; no alias is
-provided.
+```bash
+# 2.x
+python -m motui --pages
 
-`TUI`, `App.tui`, `take_result`, `Resultful`, `set_focus_targets`,
-`Themed`, `Revisioned`, `EveryHandle`, `ClampedCursor`, `mark_prefix` (as a
-facade export), `ScrollView`, `ScrollState`, `RowRange`, `Block`, the
-`core/` package, public `ansi.*` exports, the free `fit` / `fill` / `fuse` /
-`overlay` / `rest` functions as an application API, `Table(wrap=bool)`,
-`pin=`, `Section.component`, `split("vertical"|"horizontal")`, `ratios=`,
-`dock(edge=...)`, `open_palette(list)`, and the 1.x `App` constructor
-arguments.
+# 3.0
+uv run --project demo python -m motui_demo --pages
+```
 
-`Frame.revision` remains, but it counts structural frame mutations (split,
-close, chrome, overlay, band); it is not a row cache and has no relation to
-the removed `Revisioned` protocol.
+The demo is not part of the `motui` wheel and is not public library API.
 
-## 6. Migration checklist
+## 9. Removed names
 
-1. Replace `TUI` references with `App`/`Runtime`/`Workspace`/`Terminal`.
-2. Pass `TerminalOptions` to `App`; map `mouse`/`hover` to `MouseMode`.
-3. Change `render(width)` to `render(Constraints)` and return a `Surface`.
-4. Replace `Block`/`pin` with `Section`/`Placement`; consume the `Section`
-   returned by `add`.
-5. Replace `take_result()` with `take()` and `Resultful` with `HasResult`.
-6. Replace `handle(event)` with the typed hooks and capability flags;
-   replace `revision()` with automatic `touch()`/`generation`.
-7. Replace `ScrollView` with `ScrollPanel`; choose `axis=`. Replace
-   `ScrollState` reads with `Scroll`/`ScrollAxis`; `RowRange` with
-   `RowSpan`.
-8. Replace `split`/`dock` strings with `Axis`/`Placement`; there are no
-   compatibility entries.
-9. Replace `Table(wrap=...)` with `cell_wrap=...`; pass a registry to
-   `open_palette`.
-10. Update tests to `headless_tui` (a `Harness`) + `Runtime.advance` +
-    `Emulator`; the shipped demo is `python -m motui` (`--pages` dumps
-    every scene).
+The following 2.x names and mechanisms are gone:
+
+`App`, `Runtime`, `Workspace`, `Document`, `Section`, `Pane`, `Frame`,
+`Widget`, `Container`, `HasResult`, `take`, `take_result`, `touch`,
+`generation`, `refresh`, `invalidate`, `paint_now`, `ScrollPanel`,
+`DEFAULT_THEME`, `Styles` as a root export, `headless_tui`, `Harness`, and the
+`motui.kernel`, `motui.widgets`, `motui.terminal`, and `motui.pixel` packages.
+
+No compatibility entries are provided.

@@ -11,6 +11,7 @@ tests/
   interaction/ commands, key contexts, focus, overlays and routing
   runtime/     application/session loop and terminal edge
   components/  core components, complex components and thin presets
+  content/     optional parsers and drawing surfaces
   test_public_api.py, test_testing.py, test_api.py, test_packaging.py
   golden/semantic/   Signal Lab cell-grid snapshots
 ```

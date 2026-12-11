@@ -1,244 +1,180 @@
 # Contributing
 
-One page of rules: how the code changes, how a change lands, and how a
-release is cut. The mechanisms are in [`docs/`](docs/); this page is the
-process.
+One page of rules: how code changes, how it lands, and how a release is cut.
+The mechanisms are in [`docs/`](docs/); this page is the process.
 
-## The invariants
+## Invariants
 
-1. **Dependency direction is one-way.** `motui.kernel` imports nothing
-   above itself; `motui.widgets` imports the kernel; `motui.terminal`
-   imports the kernel; `motui.app` composes the kernel, widgets and the
-   terminal; `motui.testing` sits outside both. Never the other way round.
-2. **One name, one home.** A public name lives in exactly one facade. The
-   root is a curated 40-name subset; everything else is public one import
-   deeper. `tests/test_api.py` asserts that every facade name resolves and
-   that the root is a subset of the layers.
-3. **One source module, one test file.** `src/motui/x/y.py` is exercised by
-   the matching test module; a component family shares one test file. A
-   cross-widget contract may live in one parameterized `test_contracts.py`
-   instead of being copied into every family.
-4. **Rendering is pinned.** `tests/golden/semantic/` is the cell-grid
-   contract: nine showcase scenes, one file each, each recorded at its
-   registry preview phase. `tools/framebench.py`'s render hash is the coarse
-   proof that a refactor moved nothing.
+1. **Dependency direction is one-way.** `core` is a leaf; `state` depends only
+   on core; `scene` adds retained layout; `render` adds frame materialization;
+   `components` and `content` stay above the runtime boundary; `runtime` owns
+   terminal and session side effects.
+2. **One name, one home.** The root is a curated facade. Complete APIs live in
+   their owning namespace, and every `__all__` is explicit.
+3. **Rendering is explicit.** Components implement `measure`, `arrange`,
+   `paint`, and `hit_test`. Hit testing reads retained geometry, never paint
+   state.
+4. **State is explicit.** Use `State`, `Computed`, `Store`, and `batch`; do not
+   add attribute setters that invalidate implicitly.
 5. **No compatibility shims.** A renamed name is deleted with its last
-   consumer: no alias, no `_deprecated` re-export, no forwarding module, no
-   accepted legacy string or argument. `MIGRATION.md` records the mapping.
-6. **Within 2.x the contract is additive.** A release adds names,
-   components and hooks; it does not rename or re-purpose an existing one.
-   A removal is a MAJOR decision. **2.1 addition:** `motui.pixel` and
-   `PixelCanvas` are new in 2.1 and provisional; as new names they may change
-   in a minor until they are frozen. The stable 2.x core is kernel (without
-   pixel), terminal, widgets (without `PixelCanvas`) and app; the demo is
-   not a public contract.
-7. **The library never sleeps.** Time enters through `Runtime.clock()`,
-   which a test injects; `Runtime.advance(dt)` replays it.
-8. **A public-surface change is a decision, not an accident.** The pinned
-   surface (`tools/api-2.1.txt`) plus the golden frames are the gate.
-9. **Docs move with the code**, in the same commit.
+   consumer. No aliases, deprecated re-exports, forwarding modules, or legacy
+   string arguments.
+6. **The library never sleeps.** Time enters through `Session`; tests use
+   `Session.advance(dt)` or scripted events.
+7. **Public-surface changes are deliberate.** Update `tools/api-3.0.txt` and
+   the documentation in the same change.
+8. **Demo code is an external consumer.** It imports only public MotUI
+   namespaces and ships as `motui-demo`.
 
-## The directory
+## Directory
 
-```
+```text
 src/motui/
-  __init__.py       curated root facade (40 names)
-  kernel/           pure values and protocols: geom, cell, text, events,
-                    document, layout, frame, hit, overlay, selection,
-                    style, theme, glyphs, keymap
-  terminal/         Screen ABC, Terminal/TerminalOptions, decoder, key
-                    sources, capability, clipboard, Painter, SGR render,
-                    private ansi
-  widgets/          the component library (48 names) and Widget/Container
-  app/              Runtime, Workspace, App, Router, focus/pointer/gesture/
-                    find/modal/palette/overlays/scrollbar/commands
-  pixel/            the optional raster medium: Raster, palette, quantize
-  testing/          Harness, headless_tui, ScriptedEvents, snapshot, Emulator
-  demo/             python -m motui: cli, preview, registry, shell, sections
+  __init__.py       curated root facade
+  core/             immutable values, text, style, geometry, events, metrics
+  state/            observable state, computed values, stores, batching
+  scene/            nodes, retained layout trees, hit testing
+  render/           canvas, surfaces, renderer, row diff
+  components/       core components, shared models, thin presets
+  content/          optional Code, Diff, Markdown, drawing and pixel surfaces
+  interaction/      commands, key contexts, focus, overlays, routing
+  runtime/          application/session, terminal edge, decoder, raw input
+  testing/          headless harness, emulator, snapshots
 tests/
-  kernel/ pixel/ widgets/ app/ terminal/ testing/   behavior and contract tests
-  demo/                            registry, lifecycle, scenes, entry, golden
-  golden/semantic/                 nine cell-grid scene snapshots
-tools/
-  semantic.py                      the semantic frame gate
-  framebench.py                    timing workloads and render hash
-  api.py growth.py                 public surface and growth probe
-docs/                              ARCHITECTURE, CONTRACT, WIDGETS, MIGRATION, adr/
+  core/ state/ scene/ render/ interaction/ runtime/ components/ content/
+  test_public_api.py, test_api.py, test_packaging.py, test_testing.py
+  golden/semantic/  Signal Lab cell-grid snapshots
+demo/               separate motui-demo distribution
+tools/              API, semantic, benchmark, growth, and wheel-smoke tools
+docs/               architecture, contract, widgets, migration, ADRs, releases
 ```
 
-The dependency graph is:
-
-```
-kernel  <-  widgets  <-  app
-kernel  <-  terminal <-  app
-testing (above app, terminal and kernel)
-```
-
-`import-linter` enforces the four structural contracts in
-`pyproject.toml`: the kernel has no I/O, the kernel is a leaf, widgets do
-not import terminal/app, and terminal does not import widgets/app. If a
-change needs a new edge, stop and fix the seam instead.
+`import-linter` enforces nine structural contracts in `pyproject.toml`. If a
+change needs a new edge, fix the seam instead of weakening a contract.
 
 ## Gates
 
-Every commit passes all of these:
+Every change must pass:
 
 ```bash
 uv sync --locked
-uv run pytest -q -p no:cacheprovider
-uv run python tools/semantic.py --check
-uv run python tools/framebench.py
-uv run python -m motui < /dev/null
-uv run python -m motui --pages
-uv run python -m motui --scene splash --frames 240 --headless
-uv run python -m motui --scene dashboard --frames 30 --headless
 uv run ruff check .
-uv run ruff check src/motui/widgets/pixel_canvas.py tests/widgets/test_pixel_canvas.py --config "exclude=[]"
 uv run pyright
 uv run lint-imports
+uv run pytest -q -p no:cacheprovider
+uv run --project demo pytest -q
 uv run python tools/api.py --check
+uv run python tools/semantic.py --check
+uv run python tools/framebench.py
 uv run python tools/growth.py
+uv build
+uv build --project demo
+uv run python tools/smoke_demo.py
+uv run --project demo python -m motui_demo --list
+uv run --project demo python -m motui_demo --pages
 ```
-
-What each protects:
 
 | Gate | Protects |
 |---|---|
-| `pytest` | behavior, the API pin, the import graph and packaging |
+| `pytest` | behavior, public API, packaging, and import graph |
 | `semantic.py --check` | the cell grid users actually see |
-| `framebench.py` | timing workloads and the render hash |
-| the piped demo entries | headless replay, the plain-text page dump and live scene replays |
-| `ruff` / `pyright` | style, imports and types |
-| `lint-imports` | the four layering contracts |
-| `api.py --check` | every exported name and signature |
-| `growth.py` | a defaulted kernel field is a non-breaking change |
-| the example scripts | the shipped assembly paths run without a TTY |
+| `framebench.py` | scene, dashboard, table, overlay, replay, and render-hash workloads |
+| `api.py --check` | exported names and selected method signatures |
+| `growth.py` | defaulted value fields remain additive |
+| `ruff` / `pyright` | style, imports, and types |
+| `lint-imports` | layer boundaries |
+| wheel smoke | installed core + demo distributions boot without the source tree |
 
-CI runs the same set on Linux and Windows with the oldest supported Python.
-Use `-p no:cacheprovider` in parallel work: several agents must not share
-one `.pytest_cache`.
+CI runs the same set on Linux and Windows with Python 3.12. Use
+`-p no:cacheprovider` in parallel work so sessions do not share a pytest cache.
 
-## Changing the code
+## Changing code
 
-`main` is always releasable. Every change lands on a short-lived branch and
-is merged with `--no-ff`; there is no `develop` branch and no long-lived
-branch.
-
-Larger work is planned as a spec group under `specs/<date>-<slug>/`: an
-overview plus one ticket per wave. Waves are executed and merged in order.
-Small fixes skip that: a branch and a commit are enough.
+`main` is always releasable. Large work uses short-lived branches and one
+commit per completed, verified phase. Do not push or publish without an
+explicit request.
 
 The definition of done for a behavior change:
 
-- tests for the behavior, in the same commit;
-- its documentation updated in the same commit;
-- if it moves what a user sees, re-record the semantic frames with
-  `tools/semantic.py --update` and explain every changed scene in the
-  commit message;
-- if it touches a facade, make a version decision first and update
-  `tools/api-2.1.txt` with `tools/api.py --update`.
+- tests for the behavior in the same change;
+- documentation updated in the same change;
+- semantic frames re-recorded only for an intended visual change;
+- API snapshot updated for any facade or signature change;
+- performance workloads reviewed when a hot path changes.
 
-**Interactive paths need tests that reach them.** A headless session with
-scripted events runs the same handlers a live session runs. A behavior that
-only ever runs on a real terminal is invisible to the suite.
+Interactive paths need tests that reach them. A headless application with
+scripted events runs the same router and component hooks as a live session.
 
-**Do not hand-edit golden frames**, do not rewrite `specs/` (it is an
-add-only process archive), and do not commit local tool directories.
+Do not hand-edit golden frames. Do not commit local tool directories, build
+outputs, or virtual environments.
 
 ## Commit style
 
 One logical change per commit. The subject is
-`area: imperative lowercase phrase`; the body explains why and names any
-golden or API snapshot change.
+`area: imperative lowercase phrase`; the body explains why and names any API
+or golden snapshot change.
 
-```
-kernel: a wrap mode names how a row meets its width
-widgets: scroll panel windows columns and rows
-docs: architecture, contract and widgets describe the 2.1 tree
-release: the package is 2.1.2
+```text
+core: add shared layout metrics
+components: split table state from its virtualized view
+runtime: restore terminal state after callback failures
+docs: describe the MotUI 3 component matrix
+release: publish MotUI 3.0.0
 ```
 
 ## Adding a component
 
-Five things, in one commit:
+1. Implement `measure`, `arrange`, `paint`, and `hit_test`.
+2. Add `Node` only when identity, children, or dirty flags are needed.
+3. Bind explicit `State` to `Node.mark_dirty()`; never intercept attribute
+   assignment.
+4. Add typed callbacks and shared models instead of a new result mechanism.
+5. Add rendering, interaction, clipping, and boundary tests.
+6. Add a catalogue entry in [`docs/WIDGETS.md`](docs/WIDGETS.md).
+7. Update the owning facade and API snapshot when the component is public.
 
-1. `render(c: Constraints) -> Surface`, pure and fitting every row. If the
-   component is interactive, inherit `Widget` and accept `theme=None,
-   styles=None`; a pure renderer needs only the one method.
-2. The capability flags it honors (`focusable`, `clickable`, `hoverable`,
-   `activatable`) and the typed hooks it overrides (`on_key`, `on_click`,
-   `on_action`, ...). `Widget` supplies all hooks as no-ops.
-3. A `touch()` on every in-place mutation (attribute assignment does it
-   automatically); `Section` caches rows by `widget.generation`, and
-   `theme`/`styles` are read at render time.
-4. Tests for rendering, every hook and the capability surface. Do not add
-   per-token `*_style` constructor arguments or a `focused=` flag; assign
-   the shared flags and override role groups with `Styles`.
-5. A catalogue entry in [`docs/WIDGETS.md`](docs/WIDGETS.md) and, when it
-   belongs in the component tour, a place in the Gallery scene.
+Optional parsers and drawing surfaces belong in `motui.content`; thin presets
+belong in `motui.components`.
 
-If the component joins a public facade, update the facade `__all__` and the
-API snapshot. If it changes what a scene renders, re-record that scene's
-semantic frame.
+## Adding a demo scene
 
-## Adding a showcase scene
-
-`src/motui/demo/scene.py` holds the `Scene` contract and `SceneSpec`;
-`demo/registry.py` is the one registry the shell, Home tiles, palette and
-snapshots read. A scene subclasses `Scene`, implements
-`render(Constraints) -> Surface` and its `tick()`/`on_key()`/`on_click()`
-as needed, and registers a `SceneSpec` with its title, blurb, keys,
-optional miniature and preview phase. Keep it deterministic: derive motion
-from the phase, never from the clock, stdin or randomness.
-
-Then:
+The external demo registry is `demo/src/motui_demo/showcase.py`. A scene must
+be deterministic, import only public MotUI namespaces, and render bounded
+frames at both 80×24 and 100×30.
 
 ```bash
-uv run python tools/semantic.py --update    # nine scene snapshots
-uv run python -m motui --pages              # review the plain-text dump
+uv run python tools/semantic.py --update
+uv run --project demo python -m motui_demo --pages
 ```
 
-Do not invent a second rendering path: `--pages`, the semantic tool, the
-headless entry and the tests share the same scene renderer.
+Do not invent a second rendering path: page dumps, headless frames, tests, and
+semantic goldens share the same public application pipeline.
 
 ## Versioning
 
-SemVer, with a deliberately slow MAJOR cadence. The current release is
-**2.1.2**. The 1.x -> 2.0 break, the 2.0 -> 2.1 additions and the
-2.1.0 -> 2.1.2 widget consistency pass are documented name by name in
-[`docs/MIGRATION.md`](docs/MIGRATION.md); no compatibility aliases or
-legacy arguments are provided.
+Semantic Versioning. The current release is **3.0.0**.
 
-Inside 2.x the public contract is **additive**, with 2.1.2 as the one
-documented exception: a one-time widget-semantics consistency pass that
-changes constructors, state names and results and removes the old
-spellings. After 2.1.2 the additive rule resumes. The provisional pixel
-surface (`motui.pixel`, `PixelCanvas`) may still change in a minor until it
-is frozen. A new kernel field must be keyword-only with a default;
-`tools/growth.py` proves that pattern.
+- **MAJOR** — incompatible API, naming, or behavior changes.
+- **MINOR** — additive public names, components, hooks, or behavior.
+- **PATCH** — fixes that do not change the public contract.
 
-- **MAJOR** — the yearly cut that owns the year's removals and renames.
-- **MINOR** — a name joins a facade, a new component/hook, or an additive
-  behavior.
-- **PATCH** — a fix that changes no contract. A rendering fix that moves a
-  golden frame is still a PATCH; the frame diff is the evidence.
-- Prereleases are allowed and publish through the same workflow.
+MotUI 3 has no compatibility window. A breaking change is a MAJOR decision,
+and the migration map is updated with it.
 
 ## Releasing
 
-The release is a single bundle and waits for an explicit go-ahead:
+The release is a two-distribution bundle and waits for an explicit go-ahead:
 
-1. On `main`, every gate green, and CI green on the commit to tag.
-2. Confirm `version` in `pyproject.toml`, the `motui.__version__` fallback
-   and `uv.lock` agree; `tests/test_packaging.py` pins the relation.
-3. Move the changelog material into the dated `## [<version>]` section.
-4. Write the release notes to `docs/releases/<version>.md`.
-5. Commit the bundle, push, wait for green CI.
-6. Create an **annotated** tag and push it. `release.yml` builds on both
-   platforms and publishes through PyPI trusted publishing.
-7. Create the GitHub release from the notes file.
-8. Verify the tag, the uploaded files and a scratch install:
-   `uv run --no-project --with "motui==<version>" python -m motui --pages`.
+1. On `main`, every gate and CI job is green.
+2. Confirm `3.0.0` in both `pyproject.toml` files, both source fallbacks, and
+   `uv.lock`.
+3. Update [`CHANGELOG.md`](CHANGELOG.md) and
+   [`docs/releases/3.0.0.md`](docs/releases/3.0.0.md).
+4. Commit the release bundle, push, and wait for green CI.
+5. Create an annotated `v3.0.0` tag and push it. `release.yml` builds both
+   packages on Linux and Windows and publishes through PyPI trusted publishing.
+6. Create the GitHub release from the notes file.
+7. Verify a scratch install of both wheels and run the demo list command.
 
-A published version can never be re-uploaded. A broken release is yanked
-and fixed in a PATCH; the tag stays where it is.
+A published version cannot be re-uploaded. A broken release is yanked and fixed
+in a PATCH; the tag stays where it is.

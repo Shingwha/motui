@@ -1,28 +1,10 @@
-# Releases: a ``v*`` tag builds the package and publishes it.
+# Releases: a ``v*`` tag builds and publishes the core library and the
+# external demo. Publishing uses PyPI trusted publishing (OIDC), never a token.
 #
-# Publishing is PyPI **trusted publishing** (an OIDC exchange, no API token):
-# there are no secrets in this repository.  The one-time setup lives on PyPI:
-# add a publisher (or a "pending publisher") for this repository and this
-# workflow file, and give it the environment name spelled below -- ``pypi``.
-# The publish job's ``environment:`` must match that name exactly; the
-# job-level ``id-token: write`` is what lets the publish step mint the token
-# PyPI verifies.  Change the name here if the publisher is configured with
-# another one; nothing else in this file needs touching.
-#
-# Two jobs, one release.  The **build** job matrices over both platforms --
-# the cross-platform proof -- and is gated by nothing: a proof build touches
-# no PyPI and answers to no environment.  The **publish** job then builds
-# once more on Linux and uploads: the wheel is pure Python
-# (``py3-none-any``), so the second build is free and exactly one upload
-# happens.  ``environment:`` sits on the publish job alone, and that is the
-# whole point of the split -- GitHub records one deployment per job that
-# references an environment, so the matrix legs referencing it recorded every
-# release twice on the Deployments page (the doubling this split removes).
-# The gate now protects the one step that touches PyPI instead of the
-# Windows proof beside it.  ``needs: build`` keeps the two legs one release:
-# a red build on either platform blocks the publish.  A run of this workflow
-# without the publisher configured fails at the last step and publishes
-# nothing.
+# Configure a trusted publisher for both ``motui`` and ``motui-demo`` in the
+# ``pypi`` environment. The build job proves both distributions on Linux and
+# Windows without touching PyPI. The publish job builds once more on Linux and
+# uploads the core package before the demo so the dependency is available.
 
 name: release
 
@@ -53,8 +35,10 @@ jobs:
         with:
           version: "0.12.21"
 
-      - name: build -- the sdist and the wheel, from the locked tree
-        run: uv build
+      - name: build core and demo distributions
+        run: |
+          uv build
+          uv build --project demo
 
   publish:
     name: publish to PyPI
@@ -77,8 +61,17 @@ jobs:
         with:
           version: "0.12.21"
 
-      - name: build -- the pure-Python sdist and wheel, the upload's files
-        run: uv build
+      - name: build core and demo distributions
+        run: |
+          uv build
+          uv build --project demo
 
-      - name: publish to PyPI -- trusted publishing, one upload
+      - name: publish motui to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist/
+
+      - name: publish motui-demo to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: demo/dist/

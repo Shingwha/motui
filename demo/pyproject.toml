@@ -9,7 +9,7 @@ description = "Signal Lab showcase for the MotUI 3 terminal UI toolkit."
 readme = "README.md"
 requires-python = ">= 3.12"
 license = "MIT"
-dependencies = ["motui"]
+dependencies = ["motui>=3.0.0,<4.0.0"]
 
 [project.scripts]
 motui-demo = "motui_demo.cli:main"

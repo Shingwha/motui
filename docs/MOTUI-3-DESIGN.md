@@ -1,10 +1,10 @@
-# MotUI 3 Design Draft
+# MotUI 3 Design
 
-- **Status**: Draft
+- **Status**: Implemented in 3.0.0
 - **Target**: `motui` 3.0.0
 - **Date**: 2026-12-11
 - **Compatibility**: No 2.x compatibility, aliases, deprecation shims, or forwarding modules.
-- **Scope**: Core library, public API, component model, rendering/layout pipeline, interaction model, demo packaging, tests, and documentation.
+- **Scope**: Core library, public API, component model, rendering/layout pipeline, interaction model, optional content, demo packaging, tests, and documentation.
 
 ## 1. Context
 
@@ -104,10 +104,10 @@ motui
 ├── state         observable state, stores, computed values
 ├── scene         nodes, layout trees, hit trees
 ├── render        surfaces, canvas, painter, row diff
-├── widgets       composable components built on scene/render/core
+├── components    core components and thin presets
+├── content       optional parsers and drawing surfaces
 ├── interaction   events, key contexts, focus, selection, commands, overlays
 ├── runtime       application, session, terminal, scheduler, event pump
-├── pixel         optional sub-cell raster medium
 ├── testing       headless harness, emulator, snapshots
 └── py.typed
 ```
@@ -115,28 +115,28 @@ motui
 ### 6.1 Dependency rules
 
 ```text
-core  <-  state  <-  scene  <-  render  <-  widgets
-core  <-  interaction       interaction <- widgets
+core  <-  state  <-  scene  <-  render  <-  components
+core  <-  interaction       interaction <-  components
 scene <-  interaction
 core  <-  runtime
 render <- runtime
-widgets <- runtime
+components <- runtime
 interaction <- runtime
 testing -> runtime, scene, render, interaction
-pixel -> core
+content -> core, state, scene, render, components
 ```
 
 Enforced rules:
 
-1. `core` imports no I/O, terminal, state, scene, render, widgets, interaction, or runtime modules.
+1. `core` imports no I/O, terminal, state, scene, render, components, content, interaction, or runtime modules.
 2. `state` imports only `core`.
 3. `scene` imports `core` and `state`; it knows nothing about terminals or applications.
-4. `render` imports `core` and `scene`; it knows nothing about widgets or applications.
-5. `widgets` imports `core`, `state`, `scene`, `render`, `interaction`, and optionally `pixel`; it never imports `runtime` or terminal implementations.
-6. `interaction` imports `core`, `state`, and `scene`; concrete widgets are not required.
+4. `render` imports `core` and `scene`; it knows nothing about components or applications.
+5. `components` imports `core`, `state`, `scene`, `render`, and `interaction`; it never imports `runtime`, `content`, or terminal implementations.
+6. `interaction` imports `core`, `state`, and `scene`; concrete components are not required.
 7. `runtime` composes the layers above and owns all terminal/session side effects.
 8. `testing` may compose all layers but production modules never import `testing`.
-9. `pixel` remains an optional medium and depends only on `core`.
+9. `content` is optional and may import `core`, `state`, `scene`, `render`, and `components`; it never imports `interaction`, `runtime`, or `testing`.
 
 ### 6.2 Public namespaces
 
@@ -154,11 +154,11 @@ Complete surfaces live one level deeper:
 | `motui.state` | `State`, `Store`, `Computed` |
 | `motui.scene` | `Node`, `LayoutBox`, `LayoutTree`, `Scene`, `Hit`, `PaintTarget` |
 | `motui.render` | `Surface`, `Canvas`, `Painter` |
-| `motui.widgets` | public component library |
+| `motui.components` | public core component library and thin presets |
+| `motui.content` | optional `Code`, `Diff`, `Markdown`, `DrawingCanvas`, `PixelCanvas`, `Sparkline` |
 | `motui.interaction` | commands, key contexts, focus, selection, overlays |
 | `motui.runtime` | `Application`, `Session`, `TerminalOptions`, `Screen` |
 | `motui.testing` | `headless_app`, `Emulator`, `snapshot` |
-| `motui.pixel` | provisional sub-cell drawing medium |
 
 No namespace re-exports a name owned by another namespace. The root is a curated facade, not an alias layer.
 
@@ -1070,7 +1070,7 @@ No backward compatibility is provided. A temporary parallel implementation may e
 | Callbacks can create host/component cycles | Document ownership and provide explicit unmount/disposal behavior |
 | A full rewrite can regress subtle terminal behavior | Characterization tests, semantic goldens, scripted interaction tests, and Linux/Windows CI |
 | Separate demo packaging adds release coordination | Treat `motui-demo` as a versioned external consumer with its own compatibility policy |
-| Pixel drawing may distract from core stability | Keep `motui.pixel` optional and provisional until the core API freezes |
+| Optional content may distract from core stability | Keep parsers and drawing surfaces in `motui.content`, outside the core component facade |
 | API churn during the rewrite | Freeze contracts per phase and forbid new synonyms once a phase exits |
 
 ## 19. Acceptance criteria
@@ -1094,4 +1094,4 @@ MotUI 3 is complete when:
 
 ## 20. Summary
 
-MotUI 3 is a model-level rewrite: immutable core values, explicit observable state, retained layout and hit trees, a narrow interaction layer, composable capability-based widgets, and a runtime that owns terminal side effects. The component library is tiered into core components, thin presets, and optional content components. Its default style is terminal-native and quiet, while the Ink & Signal look remains an optional showcase theme; `Table` keeps a complete four-sided border by default. The 2.x test and golden baseline protects behavior during the rewrite, while the new architecture removes the coupling that made incremental improvement unreliable.
+MotUI 3 is a model-level rewrite: immutable core values, explicit observable state, retained layout and hit trees, a narrow interaction layer, composable capability-based components, and a runtime that owns terminal side effects. The component library is tiered into core components, thin presets, and optional content components. Its default style is terminal-native and quiet, while the Ink & Signal look remains an optional showcase theme; `Table` keeps a complete four-sided border by default. The 2.x test and golden baseline protects behavior during the rewrite, while the new architecture removes the coupling that made incremental improvement unreliable.

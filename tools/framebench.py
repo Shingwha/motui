@@ -158,10 +158,27 @@ def hash_workload() -> str:
     return digest.hexdigest()
 
 
-def main() -> None:
+BUDGETS = {
+    "scene": 4.0,
+    "dashboard": 8.0,
+    "table": 1.0,
+    "overlay": 2.0,
+}
+
+
+def main() -> int:
     frames = 60
-    if len(sys.argv) > 2 and sys.argv[1] == "--frames":
-        frames = int(sys.argv[2])
+    check_budgets = False
+    index = 1
+    while index < len(sys.argv):
+        if sys.argv[index] == "--frames" and index + 1 < len(sys.argv):
+            frames = int(sys.argv[index + 1])
+            index += 2
+        elif sys.argv[index] == "--check-budgets":
+            check_budgets = True
+            index += 1
+        else:
+            raise SystemExit(f"unknown argument: {sys.argv[index]}")
     scene, render_p50, render_p95 = scene_render_workload(frames)
     print(
         f"scene-render : {render_p50:7.2f} ms p50 {render_p50:5.2f}"
@@ -177,7 +194,8 @@ def main() -> None:
         f"dashboard    : {dashboard_p50:7.2f} ms p50 {dashboard_p50:5.2f}"
         f"  p95 {dashboard_p95:5.2f}  (200x60)"
     )
-    print(f"table-scroll : {table_scroll_workload(frames):7.2f} ms/notch (10k rows)")
+    table_ms = table_scroll_workload(frames)
+    print(f"table-scroll : {table_ms:7.2f} ms/notch (10k rows)")
     overlay_p50, overlay_p95 = overlay_workload(frames)
     print(
         f"overlay      : {overlay_p50:7.2f} ms p50 {overlay_p50:5.2f}"
@@ -185,7 +203,20 @@ def main() -> None:
     )
     print(f"replay       : {replay_workload():7.0f} ms total")
     print(f"render-hash  : {hash_workload()}")
+    if not check_budgets:
+        return 0
+    measured = {
+        "scene": max(render_p95, paint_p95),
+        "dashboard": dashboard_p95,
+        "table": table_ms,
+        "overlay": overlay_p95,
+    }
+    failures = [name for name, value in measured.items() if value > BUDGETS[name]]
+    for name, value in measured.items():
+        status = "FAIL" if name in failures else "pass"
+        print(f"budget: {name:<9} {value:6.2f} ms / {BUDGETS[name]:5.2f} ms {status}")
+    return 1 if failures else 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

@@ -62,5 +62,5 @@ def test_the_demo_is_a_separate_distribution():
     with demo.open("rb") as source:
         project = tomllib.load(source)
     assert project["project"]["name"] == "motui-demo"
-    assert project["project"]["dependencies"] == ["motui"]
+    assert project["project"]["dependencies"] == ["motui>=3.0.0,<4.0.0"]
     assert project["project"]["scripts"]["motui-demo"] == "motui_demo.cli:main"
