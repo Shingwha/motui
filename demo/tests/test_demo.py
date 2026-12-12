@@ -6,11 +6,12 @@ import ast
 import asyncio
 from pathlib import Path
 
-from motui.core import Event, KeyEvent, visible_width
+from motui.core import NONE, Event, KeyEvent, Pos, visible_width
 from motui.runtime import Application, HeadlessScreen, TerminalOptions
 
 from motui_demo import SCENES, Showcase, main, scene_text
 from motui_demo.cli import _frame
+from motui_demo.palettes import DEMO_THEMES
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -147,6 +148,13 @@ def test_components_focus_editor_and_sort_probes() -> None:
     assert scene._table.model.sort_column == 2
     app.dispatch(KeyEvent("s"))
     assert scene._table.model.sort_column is None
+    scene._tabs.select(1)
+    text = "\n".join(row.text for row in app.render_surface(100, 30).rows)
+    assert "andromeda" in text and "42 ms" in text and "0.99" in text
+    assert "('andromeda'" not in text
+    assert scene._table.on_click(Pos(x=2, y=3)) is True
+    assert scene._selected.get() == "andromeda"
+    assert scene._status.get() == "picked andromeda"
 
 
 def test_layout_drills_refresh_focus_and_scroll() -> None:
@@ -175,6 +183,7 @@ def test_dashboard_pause_interfere_recover_and_relay() -> None:
     showcase.attach(app)
     app.render_surface(100, 30)
     scene = showcase.children[0]
+    assert not hasattr(scene, "relay_list")
     assert len(scene.samples) == 48
     app.dispatch(KeyEvent("space"))
     assert scene.paused is True
@@ -243,6 +252,17 @@ def test_scene_transition_is_deterministic_and_finite() -> None:
 
 
 def test_themes_use_real_controls_and_compare() -> None:
+    assert tuple(item.name for item in DEMO_THEMES) == ("signal", "aurora", "paper", "mono")
+    assert all(item.theme.surfaces.base != NONE for item in DEMO_THEMES[:3])
+    assert DEMO_THEMES[3].theme.surfaces.base == NONE
+    signal_app = Application(Showcase("themes", theme=DEMO_THEMES[0].theme))
+    signal_surface = signal_app.render_surface(80, 24)
+    assert all(
+        segment.style.bg is not None for row in signal_surface.rows for segment in row.segments
+    )
+    mono_app = Application(Showcase("themes", theme=DEMO_THEMES[3].theme))
+    mono_surface = mono_app.render_surface(80, 24)
+    assert any(segment.style.bg is None for row in mono_surface.rows for segment in row.segments)
     showcase = Showcase("themes")
     app = Application(showcase)
     showcase.attach(app)
@@ -272,6 +292,29 @@ def test_themes_use_real_controls_and_compare() -> None:
     assert scene.compare is False
     app.dispatch(KeyEvent("c"))
     assert scene.compare is True
+
+
+def test_all_themes_and_scenes_render_bounded_with_status() -> None:
+    for item in DEMO_THEMES:
+        for name in SCENES:
+            for width, height in ((100, 30), (80, 24), (120, 40)):
+                showcase = Showcase(name, theme=item.theme, status_line=True)
+                app = Application(showcase)
+                showcase.attach(app)
+                surface = app.render_surface(width, height)
+                assert (surface.width, surface.height) == (width, height)
+                assert any(row.text.strip() for row in surface.rows)
+                assert all(visible_width(row.text) <= width for row in surface.rows)
+                assert "SIGNAL LAB /" in surface.rows[-1].text
+
+
+def test_status_line_reserves_the_bottom_row() -> None:
+    showcase = Showcase("dashboard", status_line=True)
+    app = Application(showcase)
+    showcase.attach(app)
+    rows = app.render_surface(100, 30).rows
+    assert "SIGNAL LAB / Deep Space" in rows[-1].text
+    assert "space pause" not in rows[-1].text
 
 
 def test_help_calm_and_status_are_explicit_state() -> None:

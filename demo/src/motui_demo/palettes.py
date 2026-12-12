@@ -1,16 +1,16 @@
-"""The five global Signal Lab palettes.
+"""The four global Signal Lab product palettes.
 
-The values are the v2.1.2 showcase palettes expressed through MotUI 3's public
-``ColorPalette`` / ``Theme.from_palette`` authoring API.  They are product
-assets, not aliases for library themes.
+These are Demo-owned themes built through MotUI 3's public
+``ColorPalette`` / ``Theme.from_palette`` API.  The kernel default remains
+terminal-native and transparent.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from motui.content import PixelPalette
-from motui.core import Color, ColorPalette, Style, Theme
+from motui.core import NONE, Color, ColorPalette, Style, Theme
 
 __all__ = ["DEMO_THEMES", "DemoTheme", "pixel_palette", "style_rgb"]
 
@@ -49,48 +49,82 @@ def _palette(
     danger: str,
     secondary: str,
     light: bool = False,
+    accent_ansi: str | None = None,
+    secondary_ansi: str | None = None,
 ) -> ColorPalette:
     foreground = "bright_black" if light else "bright_white"
+    accent_anchor = accent_ansi or ("cyan" if light else "bright_cyan")
+    secondary_anchor = secondary_ansi or ("magenta" if light else "bright_magenta")
     return ColorPalette(
         ink=_color(ink, foreground),
         muted=_color(muted, "bright_black"),
         faint=_color(faint, "bright_black"),
         line=_color(line, "bright_black"),
+        surface=_background(inactive, "bright_white" if light else "black"),
         surface_raised=_background(raised, "bright_white" if light else "black"),
         surface_hover=_background(hover, "bright_white" if light else "black"),
         surface_active=_background(active, "bright_white" if light else "black"),
         surface_inactive=_background(inactive, "bright_white" if light else "black"),
-        accent=_color(accent, "cyan" if light else "bright_cyan"),
+        accent=_color(accent, accent_anchor),
         success=_color(success, "green" if light else "bright_green"),
         warning=_color(warning, "yellow" if light else "bright_yellow"),
         danger=_color(danger, "red" if light else "bright_red"),
-        heading=_color(accent, "cyan" if light else "bright_cyan"),
-        link=_color(secondary, "magenta" if light else "bright_magenta"),
-        inline_code=_color(secondary, "magenta" if light else "bright_magenta"),
+        code=_color(ink, foreground),
+        heading=_color(accent, accent_anchor),
+        link=_color(secondary, secondary_anchor),
+        inline_code=_color(secondary, secondary_anchor),
         marker=_color(muted, "bright_black"),
     )
 
 
-DEMO_THEMES: tuple[DemoTheme, ...] = (
+def _mono_palette() -> ColorPalette:
+    """A transparent monochrome theme with a single phosphor-green accent."""
+
+    accent = Style(fg=Color((141, 255, 154), ansi="bright_green"))
+    return ColorPalette(
+        ink=NONE,
+        muted=Style(dim=True),
+        faint=Style(dim=True),
+        line=NONE,
+        surface=NONE,
+        surface_raised=NONE,
+        surface_hover=NONE,
+        surface_active=Style(reverse=True),
+        surface_inactive=NONE,
+        accent=accent,
+        success=accent,
+        warning=Style(fg=Color((255, 209, 102), ansi="bright_yellow")),
+        danger=Style(fg=Color((255, 128, 102), ansi="bright_red")),
+        code=Style(fg=Color((200, 247, 197), ansi="bright_white")),
+        heading=accent.merge(Style(bold=True)),
+        link=accent.merge(Style(underline=True)),
+        inline_code=Style(fg=Color((200, 247, 197), ansi="bright_white")),
+        marker=Style(dim=True),
+    )
+
+
+_BASE_THEMES: tuple[DemoTheme, ...] = (
     DemoTheme(
         "signal",
         "Signal / Cyan",
         "electric cyan, ultraviolet and cold ink",
         Theme.from_palette(
             _palette(
-                ink="#d8f3f2",
-                muted="#8aa8b5",
-                faint="#526c7c",
-                line="#294657",
-                raised="#10232d",
-                hover="#15313e",
-                active="#194454",
-                inactive="#101c26",
+                ink="#e6f4f2",
+                muted="#93aeb8",
+                faint="#657f8a",
+                line="#355765",
+                raised="#111e25",
+                hover="#17313b",
+                active="#1d414d",
+                inactive="#0b141a",
                 accent="#4de8d2",
                 success="#8bea9a",
                 warning="#ffd166",
                 danger="#ff6b8b",
                 secondary="#b7a0ff",
+                accent_ansi="bright_cyan",
+                secondary_ansi="bright_magenta",
             )
         ),
     ),
@@ -101,40 +135,20 @@ DEMO_THEMES: tuple[DemoTheme, ...] = (
         Theme.from_palette(
             _palette(
                 ink="#eee8ff",
-                muted="#aaa0ca",
-                faint="#665d86",
-                line="#493e68",
-                raised="#211a35",
-                hover="#2c2346",
-                active="#3b2c5c",
-                inactive="#1b162b",
+                muted="#b3a8d1",
+                faint="#7e729e",
+                line="#5d4f7d",
+                raised="#1e1830",
+                hover="#2a2242",
+                active="#382d55",
+                inactive="#151122",
                 accent="#c4a1ff",
                 success="#76edc4",
                 warning="#ffc47d",
                 danger="#ff7eaa",
                 secondary="#74d9ff",
-            )
-        ),
-    ),
-    DemoTheme(
-        "ember",
-        "Ember / Coral",
-        "warm signal flares against carbon",
-        Theme.from_palette(
-            _palette(
-                ink="#fff0df",
-                muted="#c2a18f",
-                faint="#80685e",
-                line="#5d4038",
-                raised="#2d1d1b",
-                hover="#402824",
-                active="#59352c",
-                inactive="#251817",
-                accent="#ffad66",
-                success="#b8db87",
-                warning="#ffd166",
-                danger="#ff6f6f",
-                secondary="#ff8fa3",
+                accent_ansi="bright_magenta",
+                secondary_ansi="bright_blue",
             )
         ),
     ),
@@ -146,9 +160,9 @@ DEMO_THEMES: tuple[DemoTheme, ...] = (
             _palette(
                 ink="#18313b",
                 muted="#526872",
-                faint="#7d8f94",
-                line="#a8b8b8",
-                raised="#f1eee4",
+                faint="#6e8189",
+                line="#9aafb2",
+                raised="#ede9dd",
                 hover="#e5e9e2",
                 active="#d5e4df",
                 inactive="#f6f3ea",
@@ -158,32 +172,42 @@ DEMO_THEMES: tuple[DemoTheme, ...] = (
                 danger="#b42348",
                 secondary="#6651a3",
                 light=True,
+                accent_ansi="cyan",
+                secondary_ansi="magenta",
             )
         ),
     ),
     DemoTheme(
         "mono",
         "Mono / Phosphor",
-        "green phosphor, amber warnings, no distraction",
-        Theme.from_palette(
-            _palette(
-                ink="#c8f7c5",
-                muted="#83ad80",
-                faint="#4b704b",
-                line="#355c3a",
-                raised="#102416",
-                hover="#17331e",
-                active="#20472a",
-                inactive="#0d1d12",
-                accent="#8dff9a",
-                success="#8dff9a",
-                warning="#ffd166",
-                danger="#ff8066",
-                secondary="#a6d9ff",
-            )
-        ),
+        "transparent terminal colors with phosphor-green accents",
+        Theme.from_palette(_mono_palette()),
     ),
 )
+
+
+_SELECTED_COLORS = {
+    "signal": "#173b49",
+    "aurora": "#342851",
+    "paper": "#dde7e1",
+}
+
+
+def _with_selected_theme(item: DemoTheme) -> DemoTheme:
+    color = _SELECTED_COLORS.get(item.name)
+    if color is None:
+        return item
+    theme = item.theme
+    selected = _background(color, "bright_white" if item.name == "paper" else "black")
+    return DemoTheme(
+        item.name,
+        item.label,
+        item.note,
+        replace(theme, rows=replace(theme.rows, selected=selected)),
+    )
+
+
+DEMO_THEMES: tuple[DemoTheme, ...] = tuple(_with_selected_theme(item) for item in _BASE_THEMES)
 
 
 def style_rgb(style: Style, fallback: tuple[int, int, int]) -> tuple[int, int, int]:
@@ -210,7 +234,7 @@ def _cool(color: tuple[int, int, int]) -> tuple[int, int, int]:
 
 
 def pixel_palette(theme: Theme) -> PixelPalette:
-    """The legacy eight-slot palette used by the rhythm and pixel scenes."""
+    """The eight-slot palette used by the rhythm and pixel scenes."""
 
     pairs = (
         style_rgb(theme.content.accent, (77, 232, 210)),

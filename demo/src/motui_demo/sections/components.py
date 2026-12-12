@@ -42,9 +42,9 @@ _PROBES: tuple[tuple[str, str, str], ...] = (
     ("europa", "55 ms", "0.96"),
 )
 _COLUMNS: tuple[ColumnSpec[tuple[str, str, str]], ...] = (
-    ColumnSpec("probe", width=12, sort_key=lambda row: row[0]),
-    ColumnSpec("ping", width=8, sort_key=lambda row: int(row[1].split()[0])),
-    ColumnSpec("lock", width=6, sort_key=lambda row: float(row[2])),
+    ColumnSpec("probe", accessor=lambda row: row[0], sort_key=lambda row: row[0]),
+    ColumnSpec("ping", accessor=lambda row: row[1], sort_key=lambda row: int(row[1].split()[0])),
+    ColumnSpec("lock", accessor=lambda row: row[2], sort_key=lambda row: float(row[2])),
 )
 _HOT = Style(bold=True)
 _TOAST_TICKS = 180
@@ -62,11 +62,10 @@ class _PickTable(TableView[tuple[str, str, str]]):
     """Keep the v2 demo's click-to-pick behavior without changing TableView."""
 
     def on_click(self, pos: Pos) -> bool:
-        if 2 <= pos.y < 2 + len(self.model.rows.get()):
-            super().on_click(pos)
+        changed = super().on_click(pos)
+        if changed:
             self.activate()
-            return True
-        return super().on_click(pos)
+        return changed
 
 
 class _SourceHighlighter:
@@ -184,11 +183,22 @@ class _ComponentsScene(Component):
             gap=1,
             tracks=(TrackSpec("fixed", 36), TrackSpec("flex", 1)),
         )
-        self._heading = Text(
-            "CONSOLE FOUNDRY · real controls beside their live source",
-            style=theme.content.accent,
-            wrap=WrapMode.CLIP,
-            theme=theme,
+        self._heading = Row(
+            [
+                Text(
+                    "CONSOLE FOUNDRY",
+                    style=theme.content.accent,
+                    theme=theme,
+                    wrap=WrapMode.CLIP,
+                ),
+                Text(
+                    "· real controls beside their live source",
+                    style=theme.text.faint,
+                    theme=theme,
+                    wrap=WrapMode.CLIP,
+                ),
+            ],
+            gap=1,
         )
         self._status_line = Text(
             self._status,

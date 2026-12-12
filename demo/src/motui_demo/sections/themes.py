@@ -1,4 +1,4 @@
-"""Skin Lab: five global palettes, real controls and compare mode."""
+"""Skin Lab: four global palettes, real controls and compare mode."""
 
 from __future__ import annotations
 
@@ -60,9 +60,12 @@ class _RolesBody:
         self.node = Node()
 
     def measure(self, constraints: Constraints) -> Measurement:
+        width = max(0, constraints.max_width - 2)
+        rows = self.limit * (2 if width < 18 else 1)
+        height = rows if constraints.max_height is None else min(rows, constraints.max_height)
         return Measurement(
             width=constraints.max_width,
-            height=0 if constraints.max_height is None else constraints.max_height,
+            height=height,
         ).constrain(constraints)
 
     def arrange(self, rect: Rect, constraints: Constraints) -> LayoutBox:
@@ -301,7 +304,7 @@ class ThemesScene(Component):
             canvas.write(
                 Pos(x=rect.x, y=rect.bottom - 2),
                 fit_text(
-                    "1-5 apply · arrows/tab cycle · c compare · ctrl+t anywhere · esc lab",
+                    "1-4 apply · arrows/tab cycle · c compare · ctrl+t anywhere · esc lab",
                     rect.width,
                 ),
                 theme.text.faint,
@@ -358,7 +361,7 @@ class ThemesScene(Component):
         if key == "c-t":
             self.host.cycle_theme()
             return True
-        if len(key) == 1 and key in "12345":
+        if len(key) == 1 and key in "1234":
             return self._apply(int(key) - 1)
         if self.compare:
             if key in ("left", "up", "s-tab", "backtab"):

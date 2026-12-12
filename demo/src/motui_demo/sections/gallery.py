@@ -47,8 +47,8 @@ _ROWS: tuple[tuple[str, str], ...] = (
     ("Input", "type"),
 )
 _COLUMNS: tuple[ColumnSpec[tuple[str, str]], ...] = (
-    ColumnSpec("widget", width=10, accessor=lambda row: row[0]),
-    ColumnSpec("role", width=8, accessor=lambda row: row[1]),
+    ColumnSpec("widget", accessor=lambda row: row[0]),
+    ColumnSpec("role", accessor=lambda row: row[1]),
 )
 _MARKDOWN = f"""\
 **{DEMO_BAND} in one page**

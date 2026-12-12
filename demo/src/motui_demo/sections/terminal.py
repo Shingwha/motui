@@ -29,22 +29,22 @@ _MOUSE_ENABLE = "\\x1b[?1000h \\x1b[?1003h \\x1b[?1006h"
 _FEED_DEPTH = 4
 _STAIR = tuple((x, (x * 5) % 7) for x in range(8))
 _BASE16 = (
-    "#000000",
-    "#800000",
-    "#008000",
-    "#808000",
-    "#000080",
-    "#800080",
-    "#008080",
-    "#c0c0c0",
-    "#808080",
-    "#ff0000",
-    "#00ff00",
-    "#ffff00",
-    "#0000ff",
-    "#ff00ff",
-    "#00ffff",
-    "#ffffff",
+    "black",
+    "red",
+    "green",
+    "yellow",
+    "blue",
+    "magenta",
+    "cyan",
+    "white",
+    "bright_black",
+    "bright_red",
+    "bright_green",
+    "bright_yellow",
+    "bright_blue",
+    "bright_magenta",
+    "bright_cyan",
+    "bright_white",
 )
 _CUBE_LEVELS = (0, 95, 135, 175, 215, 255)
 _BAR_256 = tuple(
@@ -92,7 +92,9 @@ def _ladder_canvas(theme: Theme) -> DrawingCanvas:
         marker = DrawingCanvas(width=10, height=1, plot_marker=name, theme=theme)
         marker.plot(_STAIR, style=theme.content.accent)
         canvas.blit(marker, 8, row)
-        canvas.text(20, row, f" {seat(GLYPHS.notice_success)} ok", theme.text.faint)
+        canvas.text(20, row, " ", theme.text.faint)
+        canvas.text(21, row, seat(GLYPHS.notice_success), theme.status.success)
+        canvas.text(23, row, "ok", theme.text.faint)
     canvas.text(0, 3, "octant  —  not probed (core: half/braille)", theme.text.faint)
     return canvas
 
@@ -171,11 +173,22 @@ class TerminalScene(Component):
         )
         self._root = Column(
             [
-                Text(
-                    "X-RAY / INPUT TO CELLS · follow every event through the paint pipeline",
-                    style=theme.content.accent,
-                    theme=theme,
-                    wrap=WrapMode.CLIP,
+                Row(
+                    [
+                        Text(
+                            "X-RAY / INPUT TO CELLS",
+                            style=theme.content.accent,
+                            theme=theme,
+                            wrap=WrapMode.CLIP,
+                        ),
+                        Text(
+                            "· follow every event through the paint pipeline",
+                            style=theme.text.faint,
+                            theme=theme,
+                            wrap=WrapMode.CLIP,
+                        ),
+                    ],
+                    gap=1,
                 ),
                 self._body,
                 Text(

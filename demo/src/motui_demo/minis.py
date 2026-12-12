@@ -164,7 +164,7 @@ def mini_terminal(phase: int, width: int, theme: Theme) -> list[Line]:
 
 def mini_themes(phase: int, width: int, theme: Theme) -> list[Line]:
     del width
-    names = ("signal", "aurora", "ember", "paper", "mono")
+    names = ("signal", "aurora", "paper", "mono")
     active = (phase // 120) % len(names)
     rows = [_text("ONE UI / FIVE GLOBAL SKINS", theme, accent=True), Line()]
     styles = (

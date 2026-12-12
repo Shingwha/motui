@@ -8,11 +8,9 @@ from collections.abc import Sequence
 from motui.components import (
     Column,
     ColumnSpec,
-    List,
     Panel,
     ProgressBar,
     Row,
-    Sized,
     Spacer,
     TableModel,
     TableView,
@@ -51,10 +49,9 @@ _STAGES = (
 RelayRow = tuple[str, str, str]
 
 
-def _relay_column(title: str, index: int, width: int) -> ColumnSpec[RelayRow]:
+def _relay_column(title: str, index: int) -> ColumnSpec[RelayRow]:
     return ColumnSpec(
         title,
-        width=width,
         accessor=lambda row: row[index],
         sort_key=lambda row: row[index],
     )
@@ -103,19 +100,12 @@ class DashboardScene:
             theme=theme,
         )
         self.signal_bar = ProgressBar(self._signal, width=20, label="signal", theme=theme)
-        self.relay_list = List(
-            _CHANNELS,
-            self._channel,
-            max_rows=3,
-            theme=theme,
-            on_change=self._list_channel_changed,
-        )
         self.relay_table = TableView(
             TableModel(self._rows),
             (
-                _relay_column("id", 0, 4),
-                _relay_column("ms", 1, 5),
-                _relay_column("state", 2, 7),
+                _relay_column("id", 0),
+                _relay_column("ms", 1),
+                _relay_column("state", 2),
             ),
             max_rows=3,
             on_activate=self._relay_activated,
@@ -136,9 +126,8 @@ class DashboardScene:
         self._side_panel = Panel(
             Column(
                 [
-                    self.relay_list,
                     self.signal_bar,
-                    Sized(self.relay_table, height=6),
+                    self.relay_table,
                     self._summary,
                 ]
             ),
@@ -172,6 +161,10 @@ class DashboardScene:
     @property
     def children(self) -> tuple[Component, ...]:
         return (self._content,)
+
+    @property
+    def focus_targets(self) -> tuple[Component, ...]:
+        return ()
 
     @property
     def paused(self) -> bool:
@@ -294,9 +287,6 @@ class DashboardScene:
         self._host_phase = phase
         if not self._paused.get():
             self._sync(phase - self._offset)
-
-    def _list_channel_changed(self, index: int) -> None:
-        self._select_channel(index)
 
     def _select_channel(self, index: int) -> None:
         channel = index % len(_CHANNELS)

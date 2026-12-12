@@ -178,11 +178,22 @@ class LayoutScene:
         self._notes = State(_NOTES)
 
         self.tabs = Tabs(_DRILLS, self._drill, theme=theme)
-        self._heading = Text(
-            "VIEWPORT LAB · one console, every constraint",
-            style=theme.content.accent,
-            wrap=WrapMode.CLIP,
-            theme=theme,
+        self._heading = Row(
+            [
+                Text(
+                    "VIEWPORT LAB",
+                    style=theme.content.accent,
+                    theme=theme,
+                    wrap=WrapMode.CLIP,
+                ),
+                Text(
+                    "· one console, every constraint",
+                    style=theme.text.faint,
+                    theme=theme,
+                    wrap=WrapMode.CLIP,
+                ),
+            ],
+            gap=1,
         )
         self._code = Code(
             _LONG_CODE,

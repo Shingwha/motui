@@ -105,7 +105,7 @@ SPECS: tuple[SceneSpec, ...] = (
         build_themes,
         mini=mini_themes,
         keys=(
-            ("1-5 / arrows", "apply global theme"),
+            ("1-4 / arrows", "apply global theme"),
             ("c", "compare palettes"),
             ("c-t", "cycle anywhere"),
             ("esc", "lab"),

@@ -18,6 +18,7 @@ from motui.core import (
     Measurement,
     Pos,
     Rect,
+    Style,
     Theme,
     fit_text,
     visible_width,
@@ -29,7 +30,7 @@ from motui.interaction import (
     KeyContext,
     iter_focus_targets,
 )
-from motui.render import Canvas, Renderer, Surface, cut_line
+from motui.render import Renderer, Surface, cut_line
 from motui.runtime import Application
 from motui.scene import Component, Hit, LayoutBox, Node, PaintTarget, Scene
 from motui.state import State
@@ -265,6 +266,10 @@ class Showcase(Component):
         return self._seed
 
     @property
+    def base_style(self) -> Style:
+        return self.theme.get().surfaces.base
+
+    @property
     def spec(self) -> SceneSpec:
         return SPEC_BY_NAME[self.scene.get()]
 
@@ -483,9 +488,12 @@ class Showcase(Component):
         if callable(tick):
             tick(phase, 0.0)
         tree = Scene(previous).layout(rect)
-        canvas = Canvas(rect.width, rect.height)
-        Renderer().paint_tree(tree.root, canvas)
-        return canvas.surface()
+        return Renderer().render(
+            tree,
+            rect.width,
+            rect.height,
+            base_style=self.theme.get().surfaces.base,
+        )
 
     def clear_transition(self) -> None:
         self._previous = None
@@ -614,7 +622,9 @@ class Showcase(Component):
         return self._child.measure(constraints)
 
     def arrange(self, rect: Rect, constraints: Constraints) -> LayoutBox:
-        child = self._child.arrange(rect, constraints)
+        height = max(0, rect.height - (1 if self.status_line else 0))
+        child_rect = Rect(x=rect.x, y=rect.y, width=rect.width, height=height)
+        child = self._child.arrange(child_rect, constraints)
         return LayoutBox(self, rect, rect, rect, (child,), self.node.version)
 
     def paint(self, box: LayoutBox, canvas: PaintTarget) -> None:
@@ -630,8 +640,16 @@ class Showcase(Component):
         if visible_width(left) + visible_width(right) + 1 <= row.width:
             gap = row.width - visible_width(left) - visible_width(right)
             canvas.write(Pos(x=row.x, y=row.y), left, theme.content.accent)
-            canvas.write(Pos(x=row.x + visible_width(left), y=row.y), " " * gap, theme.text.faint)
-            canvas.write(Pos(x=row.right - visible_width(right), y=row.y), right, theme.text.faint)
+            canvas.write(
+                Pos(x=row.x + visible_width(left), y=row.y),
+                " " * gap,
+                theme.surfaces.base,
+            )
+            canvas.write(
+                Pos(x=row.right - visible_width(right), y=row.y),
+                right,
+                theme.text.muted,
+            )
         else:
             canvas.write(
                 Pos(x=row.x, y=row.y),

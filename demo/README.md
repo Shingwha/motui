@@ -1,7 +1,7 @@
 # motui-demo
 
 Signal Lab is the external MotUI 3 showcase. It restores the v2.1.2 demo's
-Ink & Signal layout, five global palettes, live Home previews, animation
+Ink & Signal layout, four global palettes, live Home previews, animation
 rhythm, keyboard-first controls and mouse reporting using only MotUI 3 public
 APIs.
 
@@ -33,8 +33,20 @@ uv run --project demo python -m motui_demo \
 | `motion` | Braille rhythm rings, judgment windows, score/combo, pause and reset |
 | `dashboard` | 60 Hz deep-space story with 4 Hz samples, relays, interference and recovery |
 | `terminal` | Input-to-cell pipeline, capability colors, marker ladder and mouse feed |
-| `themes` | Five global palettes, real controls and side-by-side comparison |
+| `themes` | Four global palettes, real controls and side-by-side comparison |
 | `gallery` | Tree/Table/Markdown/Input/Slider/ProgressBar component archive |
+
+## Themes
+
+Signal Lab ships four product themes, separate from the kernel's transparent
+`Theme()` default:
+
+- **Signal / Cyan** — opaque deep blue-black with a cyan accent.
+- **Aurora / Violet** — opaque deep violet with violet/blue accents.
+- **Paper / Blueprint** — opaque warm paper with teal and technical ink.
+- **Mono / Phosphor** — transparent terminal colors with a phosphor-green accent.
+
+`c-t` cycles the four themes; Skin Lab compares them side by side.
 
 ## Controls
 
@@ -49,7 +61,7 @@ Global keys:
 
 Scene keys include `1`–`6` on Home, `s` in Components, `1`–`4` in Layout,
 `space`/`p`/`r` in Pulse, `space`/`n`/`r` in Dashboard, arrow/Enter reports in
-X-Ray, and `1`–`5`/`c` in Skin Lab. `Tab`/`Shift-Tab` move focus through real
+X-Ray, and `1`–`4`/`c` in Skin Lab. `Tab`/`Shift-Tab` move focus through real
 controls; editable fields keep printable keys, including `q` and digits.
 
 ## Implementation boundaries
