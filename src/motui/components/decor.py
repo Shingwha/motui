@@ -25,7 +25,7 @@ class Divider:
 
     ``char`` overrides ``glyphs.horizontal_rule``.  ``max_width`` caps the
     preferred width; otherwise the divider fills the offered width.  The rule
-    and label use ``theme.chrome.divider``.
+    uses ``theme.chrome.divider`` and the label uses ``theme.text.muted``.
     """
 
     def __init__(
@@ -79,13 +79,25 @@ class Divider:
         if width <= 0 or box.content_rect.height <= 0:
             return
         if not self.label:
-            line = self._rule(width)
-        else:
-            label = ellipsize_tail(f" {self.label} ", width)
-            label_width = visible_width(label)
-            left = max(0, (width - label_width) // 2)
-            line = self._rule(left) + label + self._rule(width - left - label_width)
-        canvas.write(box.content_rect.origin, line, self.theme.chrome.divider)
+            canvas.write(box.content_rect.origin, self._rule(width), self.theme.chrome.divider)
+            return
+        label = ellipsize_tail(f" {self.label} ", width)
+        label_width = visible_width(label)
+        left = max(0, (width - label_width) // 2)
+        right = width - left - label_width
+        if left:
+            canvas.write(box.content_rect.origin, self._rule(left), self.theme.chrome.divider)
+        canvas.write(
+            Pos(x=box.content_rect.x + left, y=box.content_rect.y),
+            label,
+            self.theme.text.muted,
+        )
+        if right:
+            canvas.write(
+                Pos(x=box.content_rect.x + left + label_width, y=box.content_rect.y),
+                self._rule(right),
+                self.theme.chrome.divider,
+            )
 
     def hit_test(self, box: LayoutBox, pos: Pos) -> Hit | None:
         return Hit(self, box, pos) if box.content_rect.contains(pos) else None

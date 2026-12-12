@@ -26,6 +26,7 @@ def _materialize_row(
     styles: list[Style],
     links: list[str | None],
     actions: list[str | None],
+    base_style: Style = NONE,
 ) -> Line:
     segments: list[Segment] = []
     run_text: list[str] = []
@@ -36,7 +37,14 @@ def _materialize_row(
     for char, style, link, action in zip(chars, styles, links, actions, strict=True):
         if not char:
             if has_run and run_text:
-                segments.append(Segment("".join(run_text), run_style, run_link, run_action))
+                segments.append(
+                    Segment(
+                        "".join(run_text),
+                        base_style.merge(run_style),
+                        run_link,
+                        run_action,
+                    )
+                )
             run_text = []
             has_run = False
             continue
@@ -49,15 +57,24 @@ def _materialize_row(
             run_text.append(char)
         else:
             if has_run and run_text:
-                segments.append(Segment("".join(run_text), run_style, run_link, run_action))
+                segments.append(
+                    Segment(
+                        "".join(run_text),
+                        base_style.merge(run_style),
+                        run_link,
+                        run_action,
+                    )
+                )
             run_style = style
             run_link = link
             run_action = action
             run_text = [char]
             has_run = True
     if has_run and run_text:
-        segments.append(Segment("".join(run_text), run_style, run_link, run_action))
-    return Line(segments) if segments else Line.filled(len(chars))
+        segments.append(
+            Segment("".join(run_text), base_style.merge(run_style), run_link, run_action)
+        )
+    return Line(segments) if segments else Line.filled(len(chars), base_style)
 
 
 class Canvas:
@@ -78,6 +95,7 @@ class Canvas:
         self._styles: list[list[Style]] = [[NONE] * width for _ in range(height)]
         self._links: list[list[str | None]] = [[None] * width for _ in range(height)]
         self._actions: list[list[str | None]] = [[None] * width for _ in range(height)]
+        self._base_style = NONE
 
     def clip(self, rect: Rect) -> Canvas:
         """Return a view with a narrower clip and the same buffer."""
@@ -89,6 +107,7 @@ class Canvas:
         view._styles = self._styles
         view._links = self._links
         view._actions = self._actions
+        view._base_style = self._base_style
         return view
 
     def write(
@@ -226,10 +245,22 @@ class Canvas:
             links[area.x : area.right] = [None] * width
             actions[area.x : area.right] = [None] * width
 
+    def merge_style(self, style: Style) -> None:
+        """Merge ``style`` underneath every painted cell without changing glyphs."""
+
+        if style != NONE:
+            self._base_style = style.merge(self._base_style)
+
     def surface(self) -> Surface:
         """Materialize the buffer as an immutable surface."""
         lines = [
-            _materialize_row(self._chars[y], self._styles[y], self._links[y], self._actions[y])
+            _materialize_row(
+                self._chars[y],
+                self._styles[y],
+                self._links[y],
+                self._actions[y],
+                self._base_style,
+            )
             for y in range(self.height)
         ]
         return Surface(width=self.width, rows=tuple(lines))
@@ -244,6 +275,7 @@ class Renderer:
         width: int,
         height: int,
         *,
+        base_style: Style | None = None,
         overlays: Iterable[OverlayPainter] = (),
         scene: Scene | None = None,
     ) -> Surface:
@@ -254,6 +286,10 @@ class Renderer:
                 raise ValueError("overlay rendering requires a scene")
             for overlay in overlays:
                 overlay.paint(canvas, scene)
+        resolved_base = (
+            getattr(tree.root.node, "base_style", NONE) if base_style is None else base_style
+        )
+        canvas.merge_style(resolved_base)
         return canvas.surface()
 
     def paint_tree(self, box: LayoutBox, canvas: PaintTarget) -> None:

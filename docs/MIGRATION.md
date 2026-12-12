@@ -25,8 +25,8 @@ model to the new one; the current API is defined by
 | `ScrollPanel` | `ScrollView` + two-axis `ScrollModel` | x/y windows, wheel, scrollbars, reveal |
 | `Table` monolithic widget | `TableModel` + `ColumnSpec` + `TableView` | `Table` remains a convenience component |
 | `Tree` monolithic widget | `TreeModel` + `TreeNode` + `TreeView` | `Tree` remains a convenience component |
-| `DEFAULT_THEME` / `Theme()` dark | `Theme()` / `DEFAULT_THEME` dark | old default restored; `Theme.terminal()` is explicit |
-| Ink & Signal default | `Theme.signal()` | explicit showcase theme |
+| `DEFAULT_THEME` / `Theme()` dark | `Theme()` / `DEFAULT_THEME` terminal-native | transparent, inherited foreground, ANSI accents |
+| Ink & Signal default | `Theme.from_palette(ColorPalette(...))` | custom/product palette, including the external demo |
 | `headless_tui` / `Harness` | `headless_app` / `HeadlessApp` | real application over a headless screen and emulator |
 | `snapshot(tui)` document stanzas | `snapshot(app)` plain frame text | deterministic visible output |
 | `python -m motui` demo | `python -m motui_demo` | demo is a separate distribution |

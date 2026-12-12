@@ -504,6 +504,7 @@ class Markdown:
         self._default_theme: Theme | None = None
         self._cached_key: tuple[object, ...] | None = None
         self._cached_rows: tuple[Line, ...] = ()
+        self._rows_cache: dict[tuple[object, ...], tuple[Line, ...]] = {}
         self._retained_width = 0
         self.node = Node()
 
@@ -602,10 +603,17 @@ class Markdown:
         )
         if self._cached_key == key:
             return self._cached_rows
-        rows = _render_blocks(
-            self._text.splitlines(), width, self._context(), gap=self._gap
-        )
-        self._cached_rows = tuple(_stamp_tasks(rows))
+        rows = self._rows_cache.get(key)
+        if rows is None:
+            rows = tuple(
+                _stamp_tasks(
+                    _render_blocks(self._text.splitlines(), width, self._context(), gap=self._gap)
+                )
+            )
+            if len(self._rows_cache) >= 8:
+                self._rows_cache.pop(next(iter(self._rows_cache)))
+            self._rows_cache[key] = rows
+        self._cached_rows = rows
         self._cached_key = key
         return self._cached_rows
 

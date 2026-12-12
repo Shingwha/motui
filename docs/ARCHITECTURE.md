@@ -395,15 +395,12 @@ explicit `value` accessor and optional validator. Missing accessors raise
 | Thin presets | choice controls, navigation, menus, command palette, find, toasts, tooltips, shortcut hints, links |
 | Optional content | `Code`, `Diff`, `Markdown`, `DrawingCanvas`, `PixelCanvas`, `Sparkline` |
 
-- `Theme()` and `DEFAULT_THEME` restore the Ink & Signal dark defaults used by
-  MotUI 2.x. `Theme.terminal()` is the explicit transparent, quiet variant.
-  `Theme.signal()` and `Theme.dark()` share the Ink & Signal palette.
-- `Theme.light()` is an explicit light theme.
-- `Theme.flat()` removes surface fills and relies on attributes.
-- `Theme.auto(env)` selects light or dark from an explicit environment mapping.
+- `Theme()` and `DEFAULT_THEME` are terminal-native: transparent backgrounds,
+  inherited foreground colors, dim/bold/underline/reverse state styling, and a
+  small set of ANSI accent names. Custom palettes use `Theme.from_palette()`.
 - Components never hard-code colors, border characters, or glyph seats.
-- `Table` is the exception to quiet borders: its complete four-sided outer
-  border is always present by default.
+- `Table` renders the complete grid: outer frame, header rule, row rules,
+  padded cells, and consistent border styling.
 
 ## 16. Lifecycle
 

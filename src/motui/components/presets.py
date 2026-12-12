@@ -159,12 +159,17 @@ class Select:
         height = (
             len(self.options) if self.max_rows is None else min(len(self.options), self.max_rows)
         )
-        return Measurement(
-            width=min(width, constraints.max_width),
-            height=min(
-                height, (constraints.max_height if constraints.max_height is not None else height)
-            ),
-        ).constrain(constraints).constrain(constraints)
+        return (
+            Measurement(
+                width=min(width, constraints.max_width),
+                height=min(
+                    height,
+                    (constraints.max_height if constraints.max_height is not None else height),
+                ),
+            )
+            .constrain(constraints)
+            .constrain(constraints)
+        )
 
     def arrange(self, rect: Rect, constraints: Constraints) -> LayoutBox:
         self._rect = rect
@@ -256,20 +261,35 @@ class Select:
             )
         )
 
+    def _marker_style(self, index: int, row_style: Style) -> Style:
+        return row_style
+
     def paint(self, box: LayoutBox, canvas: PaintTarget) -> None:
         self._rect = box.rect
         start, stop = self._range()
         self._start = start
         for row, index in enumerate(range(start, stop)):
             option = self.options[index]
-            text = f"{self._marker(index)} {option.label}"
+            marker = fit_text(self._marker(index), box.rect.width)
+            if not marker:
+                continue
+            text = option.label
             if option.description:
                 text += f"  {option.description}"
-            canvas.write(
-                Pos(x=box.rect.x, y=box.rect.y + row),
-                fit_text(text, box.rect.width),
-                self._row_style(index),
-            )
+            row_style = self._row_style(index)
+            y = box.rect.y + row
+            canvas.write(Pos(x=box.rect.x, y=y), marker, self._marker_style(index, row_style))
+            separator_x = box.rect.x + visible_width(marker)
+            if separator_x >= box.rect.right:
+                continue
+            canvas.write(Pos(x=separator_x, y=y), " ", row_style)
+            body_x = separator_x + 1
+            if body_x < box.rect.right:
+                canvas.write(
+                    Pos(x=body_x, y=y),
+                    fit_text(text, box.rect.right - body_x),
+                    row_style,
+                )
 
     def hit_test(self, box: LayoutBox, pos: Pos) -> Hit | None:
         return Hit(self, box, pos) if box.rect.contains(pos) else None
@@ -359,13 +379,27 @@ class RadioGroup(Select):
     """A single-selection preset with radio markers."""
 
     def _marker(self, index: int) -> str:
-        mark = self.glyphs.radio_on if index == self.state.get() else self.glyphs.radio_off
-        cursor = self.glyphs.prompt if index == self.state.get() else " "
-        return f"{cursor} {mark}"
+        return self.glyphs.radio_on if index == self.state.get() else self.glyphs.radio_off
+
+    def _row_style(self, index: int) -> Style:
+        selected = index == self.state.get()
+        return self.theme.text.base.merge(
+            self.theme.rows.band(
+                active=selected and self.focused,
+                hovered=index == self.hovered,
+                disabled=self.options[index].disabled or self.disabled,
+            )
+        )
+
+    def _marker_style(self, index: int, row_style: Style) -> Style:
+        return row_style.merge(self.theme.content.accent)
 
 
 class CheckboxGroup(MultiSelect):
     """A multiple-selection preset with checkbox markers."""
+
+    def _marker_style(self, index: int, row_style: Style) -> Style:
+        return row_style.merge(self.theme.content.accent)
 
 
 class ComboBox:
@@ -414,12 +448,17 @@ class ComboBox:
         height = 1
         if self.is_open.get():
             height += min(len(self._filtered()), self.max_rows)
-        return Measurement(
-            width=min(width, constraints.max_width),
-            height=min(
-                height, (constraints.max_height if constraints.max_height is not None else height)
-            ),
-        ).constrain(constraints).constrain(constraints)
+        return (
+            Measurement(
+                width=min(width, constraints.max_width),
+                height=min(
+                    height,
+                    (constraints.max_height if constraints.max_height is not None else height),
+                ),
+            )
+            .constrain(constraints)
+            .constrain(constraints)
+        )
 
     def arrange(self, rect: Rect, constraints: Constraints) -> LayoutBox:
         self._rect = rect
@@ -657,20 +696,24 @@ class Tabs:
             self.node.mark_dirty(paint=True)
         return hovered is not None
 
+    def _item_style(self, index: int, *, selected: bool) -> Style:
+        if selected:
+            return self.theme.content.accent.merge(
+                Style(bold=True, underline=True, reverse=True)
+            ).merge(self.theme.controls.overlay(disabled=self.disabled))
+        return self.theme.text.muted.merge(
+            self.theme.controls.overlay(
+                hovered=index == self.hovered,
+                disabled=self.disabled,
+            )
+        )
+
     def paint(self, box: LayoutBox, canvas: PaintTarget) -> None:
         x = box.rect.x
         for index, item in enumerate(self.items):
             selected = index == self.state.get()
             text = f"[{item}]" if selected else f" {item} "
-            style = (
-                self.theme.content.accent
-                if selected
-                else self.theme.text.base.merge(
-                    self.theme.controls.overlay(
-                        hovered=index == self.hovered, disabled=self.disabled
-                    )
-                )
-            )
+            style = self._item_style(index, selected=selected)
             canvas.write(Pos(x=x, y=box.rect.y), text, style)
             x += visible_width(text) + 1
 
@@ -714,15 +757,7 @@ class NavList(Tabs):
     def paint(self, box: LayoutBox, canvas: PaintTarget) -> None:
         for index, item in enumerate(self.items[: box.rect.height]):
             selected = index == self.state.get()
-            style = (
-                self.theme.content.accent
-                if selected
-                else self.theme.text.base.merge(
-                    self.theme.controls.overlay(
-                        hovered=index == self.hovered, disabled=self.disabled
-                    )
-                )
-            )
+            style = self._item_style(index, selected=selected)
             canvas.write(
                 Pos(x=box.rect.x, y=box.rect.y + index),
                 fit_text(f"{self.glyphs.prompt if selected else ' '} {item}", box.rect.width),

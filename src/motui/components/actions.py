@@ -93,13 +93,30 @@ class Toggle:
             style = style.merge(self.theme.text.disabled)
         return style
 
+    def _paint_option(self, mark: str, box: LayoutBox, canvas: PaintTarget) -> None:
+        if box.rect.width <= 0:
+            return
+        mark_text = fit_text(mark, box.rect.width)
+        if mark and not mark_text:
+            return
+        if mark_text:
+            canvas.write(box.rect.origin, mark_text, self._style().merge(self.theme.content.accent))
+        separator_x = box.rect.x + visible_width(mark_text)
+        if separator_x >= box.rect.right:
+            return
+        style = self._style()
+        canvas.write(Pos(x=separator_x, y=box.rect.y), " ", style)
+        label_x = separator_x + 1
+        if label_x < box.rect.right:
+            canvas.write(
+                Pos(x=label_x, y=box.rect.y),
+                fit_text(self.label, box.rect.right - label_x),
+                style,
+            )
+
     def paint(self, box: LayoutBox, canvas: PaintTarget) -> None:
         mark = self.glyphs.check_on if self.state.get() else self.glyphs.check_off
-        canvas.write(
-            box.rect.origin,
-            fit_text(f"{mark} {self.label}", box.rect.width),
-            self._style(),
-        )
+        self._paint_option(mark, box, canvas)
 
     def hit_test(self, box: LayoutBox, pos: Pos) -> Hit | None:
         return Hit(self, box, pos) if box.rect.contains(pos) else None
@@ -121,11 +138,7 @@ class Radio(Toggle):
 
     def paint(self, box: LayoutBox, canvas: PaintTarget) -> None:
         mark = self.glyphs.radio_on if self.state.get() else self.glyphs.radio_off
-        canvas.write(
-            box.rect.origin,
-            fit_text(f"{mark} {self.label}", box.rect.width),
-            self._style(),
-        )
+        self._paint_option(mark, box, canvas)
 
 
 class Slider:

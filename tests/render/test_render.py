@@ -80,6 +80,29 @@ def test_canvas_fill_does_not_leave_a_dangling_wide_lead() -> None:
     assert row.width == visible_width(row.text) == 3
 
 
+def test_renderer_merges_base_style_under_painted_text() -> None:
+    class Leaf:
+        base_style = Style(bg="#123456")
+
+        def measure(self, constraints: Constraints) -> Measurement:
+            return Measurement(width=1, height=1)
+
+        def arrange(self, rect: Rect, constraints: Constraints) -> LayoutBox:
+            return LayoutBox(self, rect, rect, rect)
+
+        def paint(self, box: LayoutBox, canvas: Canvas) -> None:
+            canvas.write(box.rect.origin, "x", Style(fg="red"))
+
+        def hit_test(self, box: LayoutBox, pos: Pos):
+            return None
+
+    tree = Scene(Leaf()).layout(Rect(width=1, height=1))
+    surface = Renderer().render(tree, 1, 1)
+    style = surface.rows[0].segments[0].style
+    assert style.fg == "red"
+    assert style.bg == "#123456"
+
+
 def test_canvas_clip_skips_text_before_the_left_edge() -> None:
     canvas = Canvas(6, 1)
     view = canvas.clip(Rect(x=2, y=0, width=2, height=1))

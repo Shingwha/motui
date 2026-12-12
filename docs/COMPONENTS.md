@@ -19,9 +19,9 @@ The normative rules are in [ARCHITECTURE](ARCHITECTURE.md).
   the label as the value. `None` is a valid value.
 - Complex views share models: `ScrollModel`, `TableModel`, `TreeModel`, and
   `FormModel`.
-- `Theme()` and `DEFAULT_THEME` restore the Ink & Signal dark defaults.
-  `Theme.terminal()` is the explicit quiet terminal-native variant.
-- `Table` always renders a complete four-sided outer border by default.
+- `Theme()` and `DEFAULT_THEME` are terminal-native neutral themes; custom
+  colors use `Theme.from_palette()`.
+- `Table` always renders the complete padded grid by default.
 
 ## Text and input
 
@@ -57,7 +57,7 @@ the callback.
 | Component | Constructor essentials | Behavior |
 |---|---|---|
 | `Flow` | `Flow(children, *, gap=0)` | vertical document flow with natural heights |
-| `Row` | `Row(children, *, gap=1, tracks=None)` | horizontal composition; default flex tracks share remaining width |
+| `Row` | `Row(children, *, gap=1, tracks=None)` | horizontal composition; default flex tracks share remaining width; children keep natural heights and align at the top |
 | `Column` | `Column(children, *, gap=0, tracks=None)` | vertical composition; default intrinsic tracks use natural heights |
 | `Grid` | `Grid(children, *, columns=2, gap=1)` | fixed-column grid |
 | `Stack` | `Stack(children)` | overlapping children, bottom to top |

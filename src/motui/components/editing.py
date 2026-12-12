@@ -20,6 +20,7 @@ from ..core import (
     Style,
     Styles,
     Theme,
+    fit_text,
     index_bounds_at_columns,
     visible_width,
 )
@@ -446,17 +447,29 @@ class TextEditor:
     def selection(self) -> tuple[int, int] | None:
         return self.model.selection
 
-    def _style(self) -> Style:
-        style = self.theme.surfaces.control.merge(self.theme.text.base)
-        style = style.merge(
+    def _surface_style(self) -> Style:
+        return self.theme.surfaces.control.merge(
             self.theme.controls.overlay(
                 hovered=self.hovered,
                 pressed=self.pressed,
                 disabled=self.read_only,
             )
         )
-        if self.focused:
-            style = style.merge(self.theme.borders.focus)
+
+    def _style(self) -> Style:
+        style = self._surface_style().merge(self.theme.text.base)
+        if self.read_only:
+            style = style.merge(self.theme.text.disabled)
+        return style
+
+    def _prompt_style(self) -> Style:
+        style = self._surface_style().merge(self.theme.content.accent)
+        if self.read_only:
+            style = style.merge(self.theme.text.disabled)
+        return style
+
+    def _placeholder_style(self) -> Style:
+        style = self._surface_style().merge(self.theme.text.muted)
         if self.read_only:
             style = style.merge(self.theme.text.disabled)
         return style
@@ -687,17 +700,27 @@ class TextEditor:
         self._box = box
         self._ensure_visible()
         style = self._style()
-        canvas.fill(box.rect, style)
         if box.rect.width <= 0 or box.rect.height <= 0:
             return
         lines = self._lines()
         if not self.model.text and self.placeholder and not self.secret:
-            canvas.write(box.rect.origin, self.prompt + self.placeholder, self.theme.text.muted)
+            canvas.write(box.rect.origin, self.prompt, self._prompt_style())
+            placeholder_x = box.rect.x + visible_width(self.prompt)
+            if placeholder_x < box.rect.right:
+                canvas.write(
+                    Pos(x=placeholder_x, y=box.rect.y),
+                    fit_text(self.placeholder, box.rect.right - placeholder_x),
+                    self._placeholder_style(),
+                )
             if self.focused:
-                x = box.rect.x + visible_width(self.prompt) - self._scroll_x
+                x = placeholder_x - self._scroll_x
                 if box.rect.x <= x < box.rect.right:
                     caret_text = self.placeholder[:1] or " "
-                    canvas.write(Pos(x=x, y=box.rect.y), caret_text, self.theme.text.caret)
+                    canvas.write(
+                        Pos(x=x, y=box.rect.y),
+                        caret_text,
+                        style.merge(self.theme.text.caret),
+                    )
             return
         selection = self.model.selection
         for visible_row in range(box.rect.height):
@@ -709,7 +732,11 @@ class TextEditor:
             prefix = self.prompt if row == 0 or not self._multiline else ""
             prompt_width = visible_width(prefix)
             if prefix:
-                canvas.write(Pos(x=box.rect.x, y=box.rect.y + visible_row), prefix, style)
+                canvas.write(
+                    Pos(x=box.rect.x, y=box.rect.y + visible_row),
+                    prefix,
+                    self._prompt_style(),
+                )
             self._paint_line(
                 box,
                 canvas,
@@ -775,7 +802,7 @@ class TextEditor:
             canvas.write(
                 Pos(x=viewport_left + x - self._scroll_x, y=box.rect.y + visible_row),
                 " ",
-                self.theme.text.caret,
+                style.merge(self.theme.text.caret),
             )
 
     def hit_test(self, box: LayoutBox, pos: Pos) -> Hit | None:

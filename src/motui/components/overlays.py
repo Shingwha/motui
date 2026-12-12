@@ -717,11 +717,18 @@ class ToastStack:
             y = rect.bottom - 1 - row
             if y < rect.y:
                 break
-            canvas.fill(Rect(x=rect.x, y=y, width=width, height=1), self.theme.overlays.toast)
+            band = self.theme.overlays.toast
+            canvas.fill(Rect(x=rect.x, y=y, width=width, height=1), band)
+            mark = marks[item.level]
             canvas.write(
                 Pos(x=rect.x + 1, y=y),
-                fit_text(f"{marks[item.level]} {item.message}", max(0, width - 2)),
-                styles[item.level],
+                mark,
+                band.merge(styles[item.level]),
+            )
+            canvas.write(
+                Pos(x=rect.x + 2 + visible_width(mark), y=y),
+                fit_text(item.message, max(0, width - 3 - visible_width(mark))),
+                band.merge(self.theme.text.base),
             )
 
 
@@ -778,7 +785,10 @@ class Tooltip:
         if y >= rect.bottom:
             y = max(rect.y, self._pos.y - 1)
         panel = Rect(x=x, y=y, width=width, height=1)
-        canvas.fill(panel, self.theme.overlays.tooltip)
+        band = self.theme.overlays.tooltip
+        canvas.fill(panel, band)
         canvas.write(
-            Pos(x=x + 1, y=y), fit_text(self.text, max(0, width - 2)), self.theme.text.base
+            Pos(x=x + 1, y=y),
+            fit_text(self.text, max(0, width - 2)),
+            band.merge(self.theme.text.base),
         )

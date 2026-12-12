@@ -261,11 +261,17 @@ class _LinearLayout:
             for item, spec in zip(measured, specs, strict=True)
         ]
         sizes = _allocate_tracks(bases, specs, main_span)
+        cross_measurements = (
+            self._measure_at_sizes(sizes, measure_constraints)
+            if self.axis is Axis.X
+            else measured
+        )
         boxes: list[LayoutBox] = []
         at = rect.x if self.axis is Axis.X else rect.y
-        for child, size in zip(self.children, sizes, strict=True):
+        for child, size, cross in zip(self.children, sizes, cross_measurements, strict=True):
             if self.axis is Axis.X:
-                child_rect = Rect(x=at, y=rect.y, width=size, height=rect.height)
+                height = max(0, min(cross.height, rect.height))
+                child_rect = Rect(x=at, y=rect.y, width=size, height=height)
             else:
                 child_rect = Rect(x=rect.x, y=at, width=rect.width, height=size)
             boxes.append(
@@ -291,8 +297,9 @@ class Row(_LinearLayout):
     """Place children horizontally, reserving gaps before allocating tracks.
 
     With no ``tracks`` every child is an equal-weight flex track.  Children
-    stretch to the row's cross axis.  Supply explicit ``intrinsic`` tracks for
-    natural widths and unused trailing space.
+    keep their natural heights and align at the top; unused cross-axis space
+    remains part of the Row.  Supply explicit ``intrinsic`` tracks for natural
+    widths and unused trailing space.
     """
 
     axis = Axis.X

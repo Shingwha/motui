@@ -18,8 +18,8 @@ inheriting a large widget base class.
   `hit_test`; `Scene` retains the resulting `LayoutTree`.
 - **Capability components.** Focus, activation, editing, and selection are
   narrow capabilities and shared models, not a deep inheritance tree.
-- **Ink & Signal by default.** `Theme()` restores the MotUI 2.x dark defaults;
-  `Theme.terminal()` remains an explicit quiet, transparent alternative.
+- **Terminal-native by default.** `Theme()` inherits the terminal foreground and
+  background, using dim/bold/underline/reverse plus a few ANSI accent colors.
 - **Small runtime dependency.** Python 3.12+ and `wcwidth` only.
 
 ## Install
@@ -192,15 +192,20 @@ Forms expose `focus_targets` for hosts that want to place fields in a
 
 ```python
 from motui import Theme
+from motui.core import ColorPalette, Style
 
-terminal = Theme.terminal()  # explicit: quiet and transparent
-signal = Theme.signal()      # Ink & Signal, same palette as Theme()
-dark = Theme.dark()
-light = Theme.light()
-flat = Theme.flat()
+default = Theme()  # transparent, terminal-native neutral theme
+brand = Theme.from_palette(
+    ColorPalette(
+        ink=Style(fg="#d8f3f2"),
+        accent=Style(fg="#4de8d2"),
+        line=Style(fg="#294657"),
+    )
+)
 ```
 
-Themes are frozen role groups. Build variants with `dataclasses.replace`.
+Themes are frozen role groups. Build variants with `dataclasses.replace` or
+`Theme.from_palette()`; there are no dark/light/flat/terminal/signal constructors.
 Structural marks are separate `Glyphs` values, so a theme change never changes
 geometry.
 

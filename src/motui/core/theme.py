@@ -1,98 +1,57 @@
-"""Theme: the frozen value carrying every semantic style default.
+"""Theme: terminal-native defaults and palette-derived custom themes.
 
-Ten role groups of :class:`Style` tokens; components read a role token
-instead of a palette name. Variants come from :class:`ColorPalette`,
-``dataclasses.replace``, or the ``dark``/``light``/``flat``/``auto``
-constructors."""
+Ten frozen role groups of :class:`Style` tokens; components read a role token
+instead of a palette name. :class:`Theme` and :data:`DEFAULT_THEME` inherit the
+terminal's colours. Branded variants are authored with :class:`ColorPalette`
+and :meth:`Theme.from_palette`.
+"""
 
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 
-from .style import NONE, Color, Style
+from .style import NONE, Style
 
-__all__ = [
-    "DARK_PALETTE",
-    "DEFAULT_THEME",
-    "LIGHT_PALETTE",
-    "BorderStyles",
-    "ChromeStyles",
-    "ColorPalette",
-    "ContentStyles",
-    "ControlStyles",
-    "OverlayStyles",
-    "RowStyles",
-    "StatusStyles",
-    "Styles",
-    "SurfaceStyles",
-    "SyntaxStyles",
-    "TextStyles",
-    "Theme",
-]
+__all__ = ["DEFAULT_THEME", "ColorPalette", "Styles", "Theme"]
 
 
 # ---------------------------------------------------------------------------
-# ColorPalette: the brand-colour authoring layer
+# ColorPalette: the custom-colour authoring layer
 # ---------------------------------------------------------------------------
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ColorPalette:
-    """The creation colours a theme is derived from; each ``Color`` pairs a
-    truecolor value with its ANSI fallback."""
+    """The creation colours a theme is derived from.
+
+    Values may be ANSI colour names or :class:`Color` pairs carrying a
+    truecolor value with an ANSI fallback. The defaults are terminal-native.
+    """
 
     ink: Style = NONE
-    muted: Style = Style(fg=Color("#8b95a7", ansi="bright_black"))
-    faint: Style = Style(fg=Color("#5d6677", ansi="bright_black"))
-    line: Style = Style(fg=Color("#4a5568", ansi="bright_black"))
+    muted: Style = Style(dim=True)
+    faint: Style = Style(dim=True)
+    line: Style = NONE
     surface: Style = NONE
-    surface_raised: Style = Style(bg=Color("#161d27", ansi="black"))
-    surface_hover: Style = Style(bg=Color("#1b2430", ansi="black"))
-    surface_active: Style = Style(bg=Color("#1f2937", ansi="black"))
-    surface_inactive: Style = Style(bg=Color("#151b24", ansi="black"))
-    accent: Style = Style(fg=Color("#53c8f0", ansi="bright_cyan"))
-    success: Style = Style(fg=Color("#5bd18b", ansi="bright_green"))
-    warning: Style = Style(fg=Color("#f2c14e", ansi="bright_yellow"))
-    danger: Style = Style(fg=Color("#f2708a", ansi="bright_red"))
+    surface_raised: Style = NONE
+    surface_hover: Style = NONE
+    surface_active: Style = NONE
+    surface_inactive: Style = NONE
+    accent: Style = Style(fg="blue")
+    success: Style = Style(fg="green")
+    warning: Style = Style(fg="yellow")
+    danger: Style = Style(fg="red")
     code: Style = NONE
-    heading: Style = Style(fg=Color("#53c8f0", ansi="bright_cyan"))
-    link: Style = Style(fg=Color("#53c8f0", ansi="bright_cyan"), underline=True)
-    inline_code: Style = Style(fg=Color("#c4b5fd", ansi="magenta"))
-    marker: Style = Style(fg=Color("#8b95a7", ansi="bright_black"))
+    heading: Style = Style(bold=True)
+    link: Style = Style(fg="blue", underline=True)
+    inline_code: Style = Style(fg="magenta")
+    marker: Style = Style(dim=True)
 
 
-#: The dark authoring palette (also the :class:`ColorPalette` defaults).
-DARK_PALETTE = ColorPalette()
-
-#: The light authoring palette.  Every field overrides the dark default.
-LIGHT_PALETTE = ColorPalette(
-    ink=NONE,
-    muted=Style(fg=Color("#5b6472", ansi="bright_black")),
-    faint=Style(fg=Color("#8b95a7", ansi="bright_black")),
-    line=Style(fg=Color("#b6c0cc", ansi="bright_black")),
-    surface=NONE,
-    surface_raised=Style(bg=Color("#f1f5f9", ansi="bright_white")),
-    surface_hover=Style(bg=Color("#eef3f9", ansi="bright_white")),
-    surface_active=Style(bg=Color("#e2e8f0", ansi="bright_white")),
-    surface_inactive=Style(bg=Color("#f5f8fb", ansi="bright_white")),
-    accent=Style(fg=Color("#0369a1", ansi="cyan")),
-    success=Style(fg=Color("#15803d", ansi="green")),
-    warning=Style(fg=Color("#b45309", ansi="yellow")),
-    danger=Style(fg=Color("#be123c", ansi="red")),
-    code=NONE,
-    heading=Style(fg=Color("#0369a1", ansi="cyan")),
-    link=Style(fg=Color("#0369a1", ansi="cyan"), underline=True),
-    inline_code=Style(fg=Color("#7e22ce", ansi="magenta")),
-    marker=Style(fg=Color("#5b6472", ansi="bright_black")),
-)
-
-
-def _inverse_for(palette: ColorPalette) -> Style:
-    """The text colour that reads on a solid accent or dark surface; it is not
-    derivable from the other palette fields."""
-    return Style(fg="#ffffff") if palette == LIGHT_PALETTE else Style(fg="#0d1117")
+def _inverse_for() -> Style:
+    """The text colour that reads on a solid custom accent or dark surface."""
+    return Style(fg="#0d1117")
 
 
 # ---------------------------------------------------------------------------
@@ -105,47 +64,50 @@ class TextStyles:
     """Foreground text roles."""
 
     base: Style = NONE
-    muted: Style = DARK_PALETTE.muted
-    faint: Style = DARK_PALETTE.faint
-    inverse: Style = Style(fg="#0d1117")
-    disabled: Style = DARK_PALETTE.faint
+    muted: Style = Style(dim=True)
+    faint: Style = Style(dim=True)
+    inverse: Style = NONE
+    disabled: Style = Style(dim=True)
     caret: Style = Style(reverse=True)
     selection: Style = Style(reverse=True)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SurfaceStyles:
-    """Background surfaces, from the resting page to the control floor;
-    ``accent`` and ``danger`` are the solid button floors."""
+    """Background surfaces, from the resting page to the control floor.
+
+    Terminal-native defaults leave page and control surfaces transparent;
+    semantic button floors use reverse attributes rather than authored fills.
+    """
 
     base: Style = NONE
-    raised: Style = DARK_PALETTE.surface_raised
-    hover: Style = DARK_PALETTE.surface_hover
-    active: Style = DARK_PALETTE.surface_active
-    selected: Style = DARK_PALETTE.surface_active
-    control: Style = DARK_PALETTE.surface_raised
-    accent: Style = Style(bg=Color("#53c8f0", ansi="bright_cyan"))
-    danger: Style = Style(bg=Color("#f2708a", ansi="bright_red"))
-    inactive: Style = DARK_PALETTE.surface_inactive
+    raised: Style = NONE
+    hover: Style = NONE
+    active: Style = NONE
+    selected: Style = NONE
+    control: Style = NONE
+    accent: Style = Style(reverse=True)
+    danger: Style = Style(fg="red", reverse=True)
+    inactive: Style = NONE
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class BorderStyles:
     """Frame, grid, focus and danger borders."""
 
-    base: Style = DARK_PALETTE.line
-    grid: Style = DARK_PALETTE.line
-    focus: Style = DARK_PALETTE.accent
-    danger: Style = DARK_PALETTE.danger
+    base: Style = NONE
+    grid: Style = NONE
+    focus: Style = Style(bold=True, underline=True, reverse=True)
+    danger: Style = Style(fg="red")
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ControlStyles:
     """Interactive control state overlays (no base, no band)."""
 
-    hover: Style = Style(bold=True, underline=True)
+    hover: Style = Style(underline=True)
     focus: Style = Style(bold=True, underline=True, reverse=True)
-    active: Style = Style(reverse=True, underline=True)
+    active: Style = Style(reverse=True)
     disabled: Style = Style(dim=True)
 
     def overlay(
@@ -174,12 +136,12 @@ class RowStyles:
     """Row bands and their state resolution."""
 
     base: Style = NONE
-    hover: Style = DARK_PALETTE.surface_hover
-    active: Style = DARK_PALETTE.surface_active
-    inactive: Style = DARK_PALETTE.surface_inactive
-    selected: Style = DARK_PALETTE.surface_active
-    marked: Style = DARK_PALETTE.surface_hover
-    disabled: Style = NONE
+    hover: Style = Style(underline=True)
+    active: Style = Style(reverse=True)
+    inactive: Style = Style(dim=True)
+    selected: Style = Style(reverse=True)
+    marked: Style = Style(underline=True)
+    disabled: Style = Style(dim=True)
 
     def band(
         self,
@@ -210,26 +172,26 @@ class RowStyles:
 class StatusStyles:
     """Outcome colours."""
 
-    success: Style = DARK_PALETTE.success
-    warning: Style = DARK_PALETTE.warning
-    danger: Style = DARK_PALETTE.danger
-    info: Style = DARK_PALETTE.accent
+    success: Style = Style(fg="green")
+    warning: Style = Style(fg="yellow")
+    danger: Style = Style(fg="red")
+    info: Style = Style(fg="blue")
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ContentStyles:
     """Content roles: links, code, headings and inline emphasis."""
 
-    accent: Style = DARK_PALETTE.accent
-    link: Style = DARK_PALETTE.link
-    code: Style = DARK_PALETTE.code
-    inline_code: Style = DARK_PALETTE.inline_code
+    accent: Style = Style(fg="blue")
+    link: Style = Style(fg="blue", underline=True)
+    code: Style = NONE
+    inline_code: Style = Style(fg="magenta")
     headings: tuple[Style, ...] = (
-        DARK_PALETTE.heading.merge(Style(underline=True)),
-        *(DARK_PALETTE.heading,) * 5,
+        Style(bold=True, underline=True),
+        *(Style(bold=True),) * 5,
     )
-    marker: Style = DARK_PALETTE.marker
-    quote: Style = DARK_PALETTE.line
+    marker: Style = Style(dim=True)
+    quote: Style = Style(dim=True)
     strong: Style = Style(bold=True)
     emphasis: Style = Style(italic=True)
     strike: Style = Style(strike=True)
@@ -239,9 +201,9 @@ class ContentStyles:
 class ChromeStyles:
     """The quiet chrome bands: dividers and scrollbars."""
 
-    divider: Style = DARK_PALETTE.line
-    scrollbar: Style = DARK_PALETTE.faint
-    scrollbar_thumb: Style = DARK_PALETTE.muted
+    divider: Style = Style(dim=True)
+    scrollbar: Style = Style(dim=True)
+    scrollbar_thumb: Style = Style(dim=True)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -249,131 +211,19 @@ class OverlayStyles:
     """Scrim, toast and tooltip bands."""
 
     scrim: Style = Style(dim=True)
-    toast: Style = DARK_PALETTE.surface_raised
-    tooltip: Style = DARK_PALETTE.surface_raised
+    toast: Style = Style(reverse=True)
+    tooltip: Style = Style(reverse=True)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SyntaxStyles:
     """Token classes for the syntax highlighter."""
 
-    comment: Style = DARK_PALETTE.muted.merge(Style(italic=True))
-    keyword: Style = DARK_PALETTE.accent
-    string: Style = DARK_PALETTE.success
-    number: Style = DARK_PALETTE.warning
-    builtin: Style = DARK_PALETTE.inline_code
-
-
-# ---------------------------------------------------------------------------
-# Terminal-native defaults
-# ---------------------------------------------------------------------------
-
-
-def _terminal_text() -> TextStyles:
-    return TextStyles(
-        base=NONE,
-        muted=Style(dim=True),
-        faint=Style(dim=True),
-        inverse=NONE,
-        disabled=Style(dim=True),
-        caret=Style(reverse=True),
-        selection=Style(reverse=True),
-    )
-
-
-def _terminal_surfaces() -> SurfaceStyles:
-    return SurfaceStyles(
-        base=NONE,
-        raised=NONE,
-        hover=NONE,
-        active=NONE,
-        selected=NONE,
-        control=NONE,
-        accent=NONE,
-        danger=NONE,
-        inactive=NONE,
-    )
-
-
-def _terminal_borders() -> BorderStyles:
-    return BorderStyles(
-        base=Style(dim=True),
-        grid=Style(dim=True),
-        focus=Style(bold=True, underline=True),
-        danger=Style(fg="red"),
-    )
-
-
-def _terminal_controls() -> ControlStyles:
-    return ControlStyles(
-        hover=Style(underline=True),
-        focus=Style(bold=True, underline=True),
-        active=Style(reverse=True),
-        disabled=Style(dim=True),
-    )
-
-
-def _terminal_rows() -> RowStyles:
-    return RowStyles(
-        base=NONE,
-        hover=Style(underline=True),
-        active=Style(reverse=True),
-        inactive=Style(dim=True),
-        selected=Style(reverse=True),
-        marked=Style(underline=True),
-        disabled=Style(dim=True),
-    )
-
-
-def _terminal_status() -> StatusStyles:
-    return StatusStyles(
-        success=Style(fg="green"),
-        warning=Style(fg="yellow"),
-        danger=Style(fg="red"),
-        info=Style(fg="cyan"),
-    )
-
-
-def _terminal_content() -> ContentStyles:
-    heading = Style(bold=True)
-    return ContentStyles(
-        accent=Style(fg="cyan"),
-        link=Style(fg="cyan", underline=True),
-        code=NONE,
-        inline_code=Style(fg="magenta"),
-        headings=(heading.merge(Style(underline=True)), *(heading,) * 5),
-        marker=Style(dim=True),
-        quote=Style(dim=True),
-        strong=Style(bold=True),
-        emphasis=Style(italic=True),
-        strike=Style(strike=True),
-    )
-
-
-def _terminal_chrome() -> ChromeStyles:
-    return ChromeStyles(
-        divider=Style(dim=True),
-        scrollbar=Style(dim=True),
-        scrollbar_thumb=Style(dim=True),
-    )
-
-
-def _terminal_overlays() -> OverlayStyles:
-    return OverlayStyles(
-        scrim=Style(dim=True),
-        toast=Style(reverse=True),
-        tooltip=Style(reverse=True),
-    )
-
-
-def _terminal_syntax() -> SyntaxStyles:
-    return SyntaxStyles(
-        comment=Style(dim=True, italic=True),
-        keyword=Style(fg="cyan"),
-        string=Style(fg="green"),
-        number=Style(fg="yellow"),
-        builtin=Style(fg="magenta"),
-    )
+    comment: Style = Style(dim=True, italic=True)
+    keyword: Style = Style(fg="blue")
+    string: Style = Style(fg="green")
+    number: Style = Style(fg="yellow")
+    builtin: Style = Style(fg="magenta")
 
 
 # ---------------------------------------------------------------------------
@@ -402,9 +252,9 @@ class Styles:
 class Theme:
     """Every semantic style the toolkit renders with, in ten role groups.
 
-    ``Theme()`` restores the Ink & Signal dark defaults used by MotUI 2.x.
-    ``Theme.terminal()`` is the explicit quiet, terminal-native variant.
-    Build variants with ``replace`` or the constructors, never by mutating.
+    ``Theme()`` is transparent and quiet, using terminal foreground/background
+    defaults plus a small set of ANSI colour names. Build custom variants with
+    :meth:`from_palette` or ``dataclasses.replace``, never by mutating.
     """
 
     text: TextStyles = field(default_factory=TextStyles)
@@ -452,104 +302,22 @@ class Theme:
         }
         return replace(self, **groups) if groups else self
 
-    # -- constructors ------------------------------------------------------
-
-    @classmethod
-    def terminal(cls) -> Theme:
-        """The explicit terminal-native theme: transparent and quiet."""
-        return cls(
-            text=_terminal_text(),
-            surfaces=_terminal_surfaces(),
-            borders=_terminal_borders(),
-            controls=_terminal_controls(),
-            rows=_terminal_rows(),
-            status=_terminal_status(),
-            content=_terminal_content(),
-            chrome=_terminal_chrome(),
-            overlays=_terminal_overlays(),
-            syntax=_terminal_syntax(),
-        )
-
-    @classmethod
-    def signal(cls) -> Theme:
-        """The Ink & Signal showcase theme."""
-        return cls.from_palette(DARK_PALETTE)
-
-    @classmethod
-    def dark(cls) -> Theme:
-        """The shipped dark theme, derived from :data:`DARK_PALETTE`."""
-        return cls.from_palette(DARK_PALETTE)
-
-    @classmethod
-    def light(cls) -> Theme:
-        """The shipped light theme, derived from :data:`LIGHT_PALETTE`."""
-        return cls.from_palette(LIGHT_PALETTE)
-
-    @classmethod
-    def flat(cls) -> Theme:
-        """The dark theme with every surface flattened: position reads through
-        attributes (reverse, underline, dim) instead of backgrounds."""
-        theme = cls.dark()
-        return replace(
-            theme,
-            surfaces=SurfaceStyles(
-                base=NONE,
-                raised=NONE,
-                hover=NONE,
-                active=NONE,
-                selected=NONE,
-                control=NONE,
-                accent=NONE,
-                danger=NONE,
-                inactive=NONE,
-            ),
-            controls=replace(
-                theme.controls,
-                hover=Style(underline=True),
-                focus=Style(bold=True, underline=True),
-                active=Style(reverse=True, underline=True),
-                disabled=Style(dim=True),
-            ),
-            rows=replace(
-                theme.rows,
-                active=Style(reverse=True),
-                inactive=Style(dim=True),
-                hover=Style(underline=True),
-                selected=Style(reverse=True),
-            ),
-            overlays=replace(
-                theme.overlays,
-                toast=Style(reverse=True),
-                tooltip=Style(reverse=True),
-            ),
-        )
-
-    @classmethod
-    def auto(cls, env: Mapping[str, str]) -> Theme:
-        """Pick light or dark from ``env``: ``TERM_BACKGROUND`` wins, then
-        ``COLORFGBG``; unknown falls back to dark."""
-        background = env.get("TERM_BACKGROUND", "").strip().lower()
-        if background in ("light", "white"):
-            return cls.light()
-        if background in ("dark", "black"):
-            return cls.dark()
-        colorfgbg = env.get("COLORFGBG", "")
-        slot = colorfgbg.split(";")[-1].strip()
-        if slot.isdigit():
-            index = int(slot)
-            return cls.light() if index == 7 or index >= 9 else cls.dark()
-        return cls.dark()
-
     @classmethod
     def from_palette(cls, palette: ColorPalette) -> Theme:
-        """Derive every role token from ``palette`` (a pure function)."""
+        """Derive every role token from ``palette`` (a pure function).
+
+        The neutral default palette round-trips to ``Theme()``; non-default
+        palettes retain their authored surfaces and colours.
+        """
+        if palette == ColorPalette():
+            return cls()
         heading = palette.heading
         return cls(
             text=TextStyles(
                 base=palette.ink,
                 muted=palette.muted,
                 faint=palette.faint,
-                inverse=_inverse_for(palette),
+                inverse=_inverse_for(),
                 disabled=palette.faint,
                 caret=Style(reverse=True),
                 selection=Style(reverse=True),
@@ -623,6 +391,7 @@ class Theme:
             ),
         )
 
-#: The shipped theme: what every component falls back to.  ``Theme()`` --
-#: the Ink & Signal dark theme, equal to :meth:`Theme.dark`.
+
+#: The shipped theme: what every component falls back to. It is identical to
+#: ``Theme()`` and inherits the terminal's foreground and background.
 DEFAULT_THEME = Theme()

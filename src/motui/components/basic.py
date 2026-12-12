@@ -239,8 +239,7 @@ class Button:
         if self.disabled:
             style = style.merge(theme.text.disabled)
         label = fit_text(f" {self.label} ", box.rect.width)
-        padding = " " * max(0, box.rect.width - visible_width(label))
-        canvas.write(box.rect.origin, label + padding, style)
+        canvas.write(box.rect.origin, label, style)
 
     def hit_test(self, box: LayoutBox, pos: Pos) -> Hit | None:
         return Hit(self, box, pos) if box.rect.contains(pos) else None

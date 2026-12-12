@@ -22,6 +22,7 @@ from motui.content.pixel import (
 from motui.content.sparkline import Sparkline
 from motui.core import (
     GLYPHS,
+    ColorPalette,
     Constraints,
     Pos,
     Rect,
@@ -380,7 +381,7 @@ def test_code_reuses_rendered_rows_until_an_input_changes() -> None:
 def test_pixel_canvas_theme_change_rebuilds_an_automatic_palette() -> None:
     canvas = PixelCanvas(width=1, height=1)
     before = canvas.palette.slots[1]
-    canvas.theme = Theme.light()
+    canvas.theme = Theme.from_palette(ColorPalette(accent=Style(fg="#ff00ff")))
     assert canvas.palette.slots[1] != before
 
 

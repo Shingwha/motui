@@ -39,9 +39,7 @@ from .text import (
     wrap_text,
 )
 from .theme import (
-    DARK_PALETTE,
     DEFAULT_THEME,
-    LIGHT_PALETTE,
     BorderStyles,
     ChromeStyles,
     ColorPalette,
@@ -59,12 +57,10 @@ from .theme import (
 
 __all__ = [
     "COLOR_NAMES",
-    "DARK_PALETTE",
     "DEFAULT_METRICS",
     "DEFAULT_THEME",
     "ELLIPSIS",
     "GLYPHS",
-    "LIGHT_PALETTE",
     "NONE",
     "Axis",
     "Border",

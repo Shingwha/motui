@@ -22,6 +22,7 @@ from ..core import (
     ellipsize_tail,
     fit_text,
     pair_seat,
+    visible_width,
 )
 from ..scene import Component, Hit, LayoutBox, Node, PaintTarget
 from ..state import State
@@ -151,9 +152,12 @@ class Panel:
                 style,
             )
             canvas.write(Pos(x=rect.right - 1, y=rect.y), self.border.top_right, style)
-        if self.title and rect.width >= 2:
-            title = ellipsize_tail(f" {self.title} ", rect.width - 2)
-            canvas.write(Pos(x=rect.x + 1, y=rect.y), title, self.theme.text.base)
+        if self.title and rect.width >= 6:
+            label = ellipsize_tail(self.title, rect.width - 5)
+            if label:
+                remaining = max(0, rect.width - 5 - visible_width(label))
+                title_rule = self.border.top + f" {label} " + self.border.top * remaining
+                canvas.write(Pos(x=rect.x + 1, y=rect.y), title_rule, style)
 
     def hit_test(self, box: LayoutBox, pos: Pos) -> Hit | None:
         if not box.children or not box.content_rect.contains(pos):

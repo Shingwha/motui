@@ -25,12 +25,12 @@ def test_panel_restores_frame_and_padding_defaults() -> None:
 
 
 def test_panel_embeds_title_in_border_and_supports_frame_false() -> None:
-    framed = Panel(Text("ok"), title="Info")
+    theme = replace(DEFAULT_THEME, text=replace(DEFAULT_THEME.text, base=Style(fg="red")))
+    framed = Panel(Text("ok"), title="Info", theme=theme)
     tree = Scene(framed).layout(Rect(width=12, height=4))
     surface = Renderer().render(tree, 12, 4)
-    assert surface.rows[0].text.startswith("┌")
-    assert " Info " in surface.rows[0].text
-    assert surface.rows[0].text.endswith("┐")
+    assert surface.rows[0].text == "┌─ Info ───┐"
+    assert all(segment.style == theme.borders.base for segment in surface.rows[0].segments)
 
     open_panel = Panel(Text("ok"), frame=False)
     tree = Scene(open_panel).layout(Rect(width=8, height=4))
@@ -39,11 +39,30 @@ def test_panel_embeds_title_in_border_and_supports_frame_false() -> None:
     assert surface.rows[1].text.startswith(" ok")
 
 
+def test_panel_title_uses_display_width_and_degrades_in_narrow_frames() -> None:
+    wide = Panel(Text("x"), title="面板")
+    surface = Renderer().render(Scene(wide).layout(Rect(width=12, height=4)), 12, 4)
+    assert surface.rows[0].text == "┌─ 面板 ───┐"
+
+    narrow = Panel(Text("x"), title="long title")
+    surface = Renderer().render(Scene(narrow).layout(Rect(width=6, height=1)), 6, 1)
+    assert surface.rows[0].text == "┌─ … ┐"
+    for width, expected in (
+        (1, "┌"),
+        (2, "┌┐"),
+        (3, "┌─┐"),
+        (4, "┌──┐"),
+        (5, "┌───┐"),
+    ):
+        tree = Scene(narrow).layout(Rect(width=width, height=1))
+        surface = Renderer().render(tree, width, 1)
+        assert surface.rows[0].text == expected
+
+
 def test_panel_uses_the_glyph_pack_box_border() -> None:
-    panel = Panel(Text("ok"), glyphs=Glyphs(box=Border.ascii()))
-    surface = Renderer().render(Scene(panel).layout(Rect(width=8, height=5)), 8, 5)
-    assert surface.rows[0].text.startswith("+")
-    assert surface.rows[0].text.endswith("+")
+    panel = Panel(Text("ok"), title="Info", glyphs=Glyphs(box=Border.ascii()))
+    surface = Renderer().render(Scene(panel).layout(Rect(width=12, height=5)), 12, 5)
+    assert surface.rows[0].text == "+- Info ---+"
 
 
 def test_panel_small_sizes_degrade_without_negative_geometry() -> None:

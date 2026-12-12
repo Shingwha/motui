@@ -1,4 +1,4 @@
-"""Terminal capability probes: size, color mode and the environment's theme.
+"""Terminal capability probes: size, color mode and the default theme.
 
 The only place that reads the process environment or the terminal's
 geometry."""
@@ -36,6 +36,9 @@ def detect_color_mode(env: Mapping[str, str] | None = None) -> ColorMode:
 
 
 def auto_theme(env: Mapping[str, str] | None = None) -> Theme:
-    """The shipped light or dark theme the environment asks for;
-    :meth:`Theme.auto` itself never reads the process environment."""
-    return Theme.auto(os.environ if env is None else env)
+    """Return the terminal-native default theme.
+
+    ``env`` is retained for call compatibility but intentionally ignored;
+    terminal colour capability is detected separately by :func:`detect_color_mode`.
+    """
+    return Theme()

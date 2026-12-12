@@ -32,6 +32,38 @@ def test_row_measurement_uses_final_flex_widths_for_cross_axis() -> None:
     assert row.measure(Constraints(max_width=4, max_height=10)).height == 2
     tree = Scene(row).layout(Rect(width=4, height=2))
     assert [child.rect.width for child in tree.root.children] == [2, 2]
+    assert [child.rect.height for child in tree.root.children] == [2, 1]
+    assert [child.rect.y for child in tree.root.children] == [0, 0]
+    assert tree.root.children[1].rect.bottom < tree.root.rect.bottom
+
+
+def test_row_keeps_natural_heights_and_owns_unused_cross_axis_space() -> None:
+    row = Row([Text("a"), Text("b\nc")], gap=1)
+    assert row.measure(Constraints(max_width=9, max_height=6)) == Measurement(width=9, height=2)
+    rect = Rect(x=3, y=4, width=9, height=6)
+    tree = Scene(row).layout(rect)
+    first, second = tree.root.children
+    assert tree.root.rect == rect
+    assert tree.root.content_rect == rect
+    assert (first.rect.y, first.rect.height) == (4, 1)
+    assert (second.rect.y, second.rect.height) == (4, 2)
+    assert first.rect.bottom < tree.root.rect.bottom
+    assert second.rect.bottom < tree.root.rect.bottom
+
+
+def test_row_preserves_sized_heights_with_natural_cross_axis_alignment() -> None:
+    row = Row(
+        [
+            Sized(Text("a"), width=2, height=1),
+            Sized(Text("b"), width=3, height=3),
+        ],
+        tracks=[TrackSpec("fixed", 2), TrackSpec("fixed", 3)],
+        gap=1,
+    )
+    tree = Scene(row).layout(Rect(width=6, height=5))
+    assert [child.rect.width for child in tree.root.children] == [2, 3]
+    assert [child.rect.height for child in tree.root.children] == [1, 3]
+    assert [child.rect.y for child in tree.root.children] == [0, 0]
 
 
 def test_column_unbounded_measure_honours_fixed_tracks() -> None:
@@ -93,6 +125,8 @@ def test_zero_max_height_is_a_real_constraint_for_linear_layouts() -> None:
     assert Column([Text("a"), Text("b")]).measure(constraints).height == 0
     tree = Scene(Column([Text("a"), Text("b")])).layout(Rect(width=10, height=0))
     assert all(child.rect.height == 0 for child in tree.root.children)
+    row_tree = Scene(Row([Text("a"), Text("b")])).layout(Rect(width=10, height=0))
+    assert all(child.rect.height == 0 for child in row_tree.root.children)
 
 
 def test_grid_uses_independent_cell_width_and_height() -> None:

@@ -293,12 +293,31 @@ class ProgressBar:
         return LayoutBox(self, rect, rect, rect, version=self.node.version)
 
     def paint(self, box: LayoutBox, canvas: PaintTarget) -> None:
+        if box.rect.width <= 0:
+            return
         fraction = max(0.0, min(1.0, self.state.get() / self.maximum))
-        filled = round(fraction * box.rect.width)
-        text = self.glyphs.bar_full * filled + self.glyphs.bar_empty * (box.rect.width - filled)
-        if self.label:
-            text = fit_text(f"{self.label} {text}", box.rect.width)
-        canvas.write(box.rect.origin, text, self.theme.content.accent)
+        label = fit_text(f"{self.label} " if self.label else "", box.rect.width)
+        label_width = visible_width(label)
+        bar_width = box.rect.width - label_width
+        filled = round(fraction * bar_width)
+        if label:
+            canvas.write(box.rect.origin, label, self.theme.text.base)
+        if bar_width <= 0:
+            return
+        x = box.rect.x + label_width
+        if filled:
+            canvas.write(
+                Pos(x=x, y=box.rect.y),
+                self.glyphs.bar_full * filled,
+                self.theme.status.success,
+            )
+        empty = bar_width - filled
+        if empty:
+            canvas.write(
+                Pos(x=x + filled, y=box.rect.y),
+                self.glyphs.bar_empty * empty,
+                self.theme.text.faint,
+            )
 
     def hit_test(self, box: LayoutBox, pos: Pos) -> Hit | None:
         return None

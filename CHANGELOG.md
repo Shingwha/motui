@@ -25,6 +25,11 @@ history remains available in Git; this file describes the 3.0 line.
 - Table sorting restores the original row order when cleared; table widths and
   code rows are cached to keep scrolling and large documents within budget.
 - Component measurement honors minimum and zero-sized constraints.
+- Control styles now separate prompt/marker/label colors, keep Button/Input
+  backgrounds to content width, preserve toast/tooltip bands under text, and
+  reserve the Demo status row before painting scene content.
+- Markdown caches multiple measured widths, and pixel/drawing canvases skip
+  unstyled blank writes to keep restored visuals within frame budgets.
 
 ### Added
 
@@ -37,8 +42,14 @@ history remains available in Git; this file describes the 3.0 line.
 
 ### Changed
 
-- `Theme()` and `DEFAULT_THEME` restore the Ink & Signal dark defaults and the
-  legacy glyph vocabulary. `Theme.terminal()` remains an explicit opt-in.
+- `Theme()` and `DEFAULT_THEME` are now terminal-native neutral themes with
+  transparent surfaces, attribute-based states, and ANSI accent names. The
+  overlapping `dark`, `light`, `flat`, `terminal`, `signal`, and `auto`
+  constructors are removed; custom palettes use `Theme.from_palette()`.
+- `TableView` restores the complete padded grid, natural column widths, row
+  rules, consistent border styling, and natural grid height.
+- `Panel` titles use the classic `─ title ─` border form; `Row` children keep
+  natural heights and align at the top. `Divider` remains centered.
 
 ## [3.0.0] — 2026-12-11
 

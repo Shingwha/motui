@@ -400,13 +400,19 @@ class DrawingCanvas:
             for segment in row.segments:
                 if x >= box.rect.right:
                     break
-                canvas.write(
-                    Pos(x=x, y=box.rect.y + y),
-                    segment.text,
-                    segment.style,
-                    link=segment.link,
-                    action=segment.action,
-                )
+                if (
+                    segment.text.strip(" ")
+                    or segment.style != NONE
+                    or segment.link is not None
+                    or segment.action is not None
+                ):
+                    canvas.write(
+                        Pos(x=x, y=box.rect.y + y),
+                        segment.text,
+                        segment.style,
+                        link=segment.link,
+                        action=segment.action,
+                    )
                 x += segment.width
 
     def hit_test(self, box: LayoutBox, pos: Pos) -> Hit | None:
