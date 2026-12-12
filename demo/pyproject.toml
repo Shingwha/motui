@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "motui-demo"
 version = "3.0.0"
-description = "Signal Lab showcase for the MotUI 3 terminal UI toolkit."
+description = "LIFE ENGINE, a terminal cellular-automata laboratory built with MotUI 3."
 readme = "README.md"
 requires-python = ">= 3.12"
 license = "MIT"

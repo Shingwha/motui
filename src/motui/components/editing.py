@@ -428,7 +428,7 @@ class TextEditor:
         self._scroll_y = 0
         self._goal_column: int | None = None
         self._box = LayoutBox(self, Rect(), Rect(), Rect())
-        self._text_subscription = self.text.subscribe(lambda _value: self.node.mark_dirty())
+        self._text_subscription = self.node.bind(self.text)
 
     def close(self) -> None:
         """Release the editor model's external-state subscription."""

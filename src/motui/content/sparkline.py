@@ -16,6 +16,7 @@ from ..core import (
     Theme,
 )
 from ..core.glyphs import Glyphs
+from ..render import Renderer, Surface
 from ..scene import Hit, LayoutBox, Node, PaintTarget
 from ..state import State
 from .drawing import DrawingCanvas
@@ -66,6 +67,8 @@ class Sparkline:
         self._glyphs = glyphs
         self._theme = theme
         self.node = Node()
+        self._surface_cache: Surface | None = None
+        self._surface_key: tuple[object, ...] | None = None
 
     @property
     def state(self) -> State[Sequence[float]] | None:
@@ -218,28 +221,28 @@ class Sparkline:
             return
         theme = self._theme or DEFAULT_THEME
         style = self._style or theme.content.accent
-        drawing = DrawingCanvas(
-            width=width,
-            height=height,
-            plot_marker=self._marker,
-            glyphs=self._glyphs,
-            theme=theme,
+        key = (
+            width,
+            height,
+            self._values,
+            self._domain,
+            self._marker,
+            self._glyphs,
+            style,
+            theme,
         )
-        drawing.plot(enumerate(self._normalized()), style=style, y_domain=(0.0, 1.0))
-        surface = drawing.surface()
-        for y, row in enumerate(surface.rows):
-            x = box.rect.x
-            for segment in row.segments:
-                if x >= box.rect.right:
-                    break
-                canvas.write(
-                    Pos(x=x, y=box.rect.y + y),
-                    segment.text,
-                    segment.style,
-                    link=segment.link,
-                    action=segment.action,
-                )
-                x += segment.width
+        if self._surface_key != key:
+            drawing = DrawingCanvas(
+                width=width,
+                height=height,
+                plot_marker=self._marker,
+                glyphs=self._glyphs,
+                theme=theme,
+            )
+            drawing.plot(enumerate(self._normalized()), style=style, y_domain=(0.0, 1.0))
+            self._surface_cache = drawing.surface()
+            self._surface_key = key
+        Renderer.blit(self._surface_cache or Surface(), box.rect, canvas, skip_transparent=False)
 
     def hit_test(self, box: LayoutBox, pos: Pos) -> Hit | None:
         return None

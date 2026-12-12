@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from motui.core import Constraints, Measurement, Pos, Rect
 from motui.scene import Component, Hit, LayoutBox, Node, Scene
+from motui.state import State
 
 
 class Box(Component):
@@ -109,3 +110,36 @@ def test_node_accepts_a_constructor_invalidation_callback() -> None:
     node.bind_invalidate(None)
     node.mark_dirty()
     assert calls == [None]
+
+
+def test_node_bind_returns_subscription_and_marks_requested_flags() -> None:
+    state = State(0)
+    node = Node()
+    node.dirty.clear()
+    subscription = node.bind(state, measure=False, arrange=False)
+    state.set(1)
+    assert node.dirty.paint is True
+    assert node.dirty.measure is False
+    assert node.dirty.arrange is False
+    version = node.version
+    subscription.cancel()
+    state.set(2)
+    assert node.version == version
+
+
+def test_scene_detaches_removed_nodes_and_binds_replacements() -> None:
+    original = Box("original", 1, 1)
+    parent = ParentBox(original)
+    scene = Scene(parent)
+    invalidations: list[None] = []
+    scene.on_invalidate = lambda: invalidations.append(None)
+    scene.layout(Rect(width=10, height=5))
+    parent.child = None
+    scene.layout(Rect(width=10, height=5))
+    original.node.mark_dirty()
+    assert invalidations == []
+    replacement = Box("replacement", 1, 1)
+    parent.child = replacement
+    scene.layout(Rect(width=10, height=5))
+    replacement.node.mark_dirty()
+    assert invalidations == [None]

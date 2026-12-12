@@ -460,8 +460,8 @@ class CommandPalette:
         self.query = State("")
         self.selected = State(0)
         self.node = Node(on_invalidate=on_invalidate)
-        self.query.subscribe(lambda _value: self.node.mark_dirty())
-        self.selected.subscribe(lambda _value: self.node.mark_dirty(paint=True))
+        self.node.bind(self.query)
+        self.node.bind(self.selected, measure=False, arrange=False)
 
     def _filtered(self) -> tuple[Command, ...]:
         query = self.query.get().strip().casefold()
@@ -588,7 +588,7 @@ class FindBar:
         self.is_open = False
         self.query = State("")
         self.node = Node(on_invalidate=on_invalidate)
-        self.query.subscribe(lambda _value: self.node.mark_dirty(paint=True))
+        self.node.bind(self.query, measure=False, arrange=False)
 
     def open(self) -> None:
         if self.is_open:

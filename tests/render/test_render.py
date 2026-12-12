@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from motui.components import Panel
 from motui.core import Constraints, Measurement, Pos, Rect, Style, visible_width
-from motui.render import Canvas, Line, Painter, Renderer, Surface
+from motui.render import Canvas, Line, Painter, Renderer, Segment, Surface, fuse
 from motui.scene import LayoutBox, Scene
 
 
@@ -130,3 +130,59 @@ def test_canvas_clip_skips_text_before_the_left_edge() -> None:
     tree = Scene(Panel(leaf)).layout(Rect(width=5, height=5))
     Renderer().render(tree, 5, 5)
     assert leaf.paints == 1
+
+
+def test_renderer_blit_clips_segments_to_target_rect() -> None:
+    canvas = Canvas(10, 1)
+    surface = Surface.of([Line.from_text("abcdef")], 10, pad=False)
+    Renderer.blit(surface, Rect(width=3, height=1), canvas)
+    assert canvas.surface().rows[0].text == "abc" + " " * 7
+
+
+def test_renderer_blit_preserves_transparent_spaces_inside_plain_runs() -> None:
+    canvas = Canvas(10, 1)
+    canvas.write(Pos(x=0, y=0), "ABCDEFGHIJ")
+    surface = Surface.of([Line.from_text("  x  ")], 5, pad=False)
+    Renderer.blit(surface, Rect(width=5, height=1), canvas)
+    assert canvas.surface().rows[0].text == "ABxDEFGHIJ"
+
+
+def test_renderer_blit_keeps_combining_marks_attached_to_spaces() -> None:
+    canvas = Canvas(6, 1)
+    canvas.write(Pos(x=0, y=0), "ABCDEF")
+    surface = Surface.of([Line.from_text(" \u0301x")], 2, pad=False)
+    Renderer.blit(surface, Rect(width=2, height=1), canvas)
+    assert canvas.surface().rows[0].text == " \u0301xCDEF"
+
+
+def test_ascii_canvas_fast_path_preserves_link_and_action() -> None:
+    canvas = Canvas(4, 1)
+    canvas.write(Pos(x=0, y=0), "go", link="https://example.com", action="open")
+    segment = canvas.surface().rows[0].segments[0]
+    assert segment.link == "https://example.com"
+    assert segment.action == "open"
+
+
+def test_fuse_coalesces_runs_without_merging_distinct_links() -> None:
+    segments = [Segment("a"), Segment("b"), Segment("c", link="target")]
+    assert fuse(segments) == [Segment("ab"), Segment("c", link="target")]
+
+
+def test_canvas_does_not_split_regional_indicator_clusters() -> None:
+    canvas = Canvas(4, 1)
+    canvas.write(Pos(x=0, y=0), "🇨🇳")
+    canvas.write(Pos(x=1, y=0), "x")
+    assert canvas.surface().rows[0].text == " x  "
+
+
+def test_canvas_keeps_combining_marks_attached_to_wide_glyphs() -> None:
+    canvas = Canvas(4, 1)
+    canvas.write(Pos(x=0, y=0), "树\u0301")
+    canvas.write(Pos(x=1, y=0), "x")
+    assert canvas.surface().rows[0].text == " x  "
+
+
+def test_cut_width_handles_ascii_wide_and_combining_text() -> None:
+    assert Line.from_text("abcdef").cut_width(3).text == "abc"
+    assert Line.from_text("树a").cut_width(1).text == ""
+    assert Line.from_text("e\u0301x").cut_width(1).text == "e\u0301"

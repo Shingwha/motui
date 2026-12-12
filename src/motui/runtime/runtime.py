@@ -203,7 +203,7 @@ class Application:
         """Render one frame immediately."""
         surface = self.render_surface(width, height)
         if self._terminal_painter is not None:
-            self._terminal_painter.paint(surface)
+            self._terminal_painter.paint(surface, refresh_size=False)
         else:
             self.painter.paint(surface)
         self.session.mark_painted()
@@ -213,7 +213,8 @@ class Application:
             pos = Pos(x=event.x, y=event.y)
             self.pointer.move(pos, self.scene.hit_test(pos))
         consumed = self.router.dispatch(event, commands=self.commands)
-        self.session.request_render()
+        if consumed or self.session.dirty:
+            self.session.request_render()
         return consumed
 
     def every(self, period: float, callback: Callable[[], object]) -> Timer:

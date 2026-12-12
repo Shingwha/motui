@@ -18,6 +18,7 @@ from motui.core import (
     Measurement,
     Style,
     Theme,
+    fit_text,
     visible_width,
     wrap_text,
 )
@@ -148,3 +149,9 @@ def test_text_width_and_wrapping_use_display_columns() -> None:
     assert visible_width("e\u0301") == 1
     assert wrap_text("alpha beta", 6) == ["alpha", "beta"]
     assert wrap_text("abc", 0) == [""]
+
+
+def test_fit_text_fast_path_preserves_ascii_and_cluster_boundaries() -> None:
+    assert fit_text("abcdef", 3) == "abc"
+    assert fit_text("树a", 1) == ""
+    assert fit_text("e\u0301x", 1) == "e\u0301"

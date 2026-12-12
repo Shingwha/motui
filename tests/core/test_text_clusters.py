@@ -43,3 +43,7 @@ def test_single_width_fast_path_accepts_only_true_one_cell_code_points() -> None
     assert not is_single_width_text("树")
     assert not is_single_width_text("e\u0301")
     assert not is_single_width_text("👩\u200d💻")
+    assert not is_single_width_text("🇨🇳")
+    assert not is_single_width_text("👍🏽")
+    assert not is_single_width_text("❤️")
+    assert not is_single_width_text("树\u0301")

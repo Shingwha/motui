@@ -23,7 +23,7 @@ from ..core.glyphs import Glyphs
 from ..core.style import NONE
 from ..render import Line, Segment, action_at, fuse
 from ..scene import Hit, LayoutBox, Node, PaintTarget
-from .code import Highlighter, RegexHighlighter
+from .code import Highlighter, default_engine_for_theme
 
 __all__ = ["Markdown"]
 
@@ -47,6 +47,21 @@ class _Context:
     highlighter: Highlighter
     actions: bool
     wrap: WrapMode
+
+
+class _IdentityKey:
+    """Hash a cache component by identity without requiring it to be hashable."""
+
+    __slots__ = ("value",)
+
+    def __init__(self, value: object) -> None:
+        self.value = value
+
+    def __hash__(self) -> int:
+        return id(self.value)
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, _IdentityKey) and self.value is other.value
 
 
 def _overlay(base: Style, style: Style) -> Style:
@@ -500,8 +515,6 @@ class Markdown:
         self._highlighter = highlighter
         self._glyphs = glyphs
         self._theme = theme
-        self._default_engine: RegexHighlighter | None = None
-        self._default_theme: Theme | None = None
         self._cached_key: tuple[object, ...] | None = None
         self._cached_rows: tuple[Line, ...] = ()
         self._rows_cache: dict[tuple[object, ...], tuple[Line, ...]] = {}
@@ -580,13 +593,11 @@ class Markdown:
 
     def _context(self) -> _Context:
         theme = self._theme or DEFAULT_THEME
-        if self._highlighter is not None:
-            engine = self._highlighter
-        else:
-            if self._default_engine is None or self._default_theme != theme:
-                self._default_engine = RegexHighlighter(theme=theme)
-                self._default_theme = theme
-            engine = self._default_engine
+        engine = (
+            self._highlighter
+            if self._highlighter is not None
+            else default_engine_for_theme(theme)
+        )
         return _Context(theme, self._glyphs, engine, self._actions, self._wrap)
 
     def _rows(self, width: int) -> tuple[Line, ...]:
@@ -599,7 +610,7 @@ class Markdown:
             self._gap,
             self._glyphs,
             self._theme,
-            self._highlighter,
+            _IdentityKey(self._highlighter),
         )
         if self._cached_key == key:
             return self._cached_rows

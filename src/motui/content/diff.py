@@ -223,6 +223,9 @@ class Diff:
         gutter_width = len(str(max(len(before), len(after), 1)))
         rows: list[_Row] = []
         previous_stop = 0
+        cursor = 0
+        before_count = 0
+        after_count = 0
         for start, stop in hunks:
             if rows:
                 skipped = start - previous_stop
@@ -232,11 +235,25 @@ class Diff:
                         f"… {skipped} line" + ("" if skipped == 1 else "s"),
                     )
                 )
-            b_start = sum(edit.before is not None for edit in edits[:start])
-            a_start = sum(edit.after is not None for edit in edits[:start])
+            while cursor < start:
+                edit = edits[cursor]
+                if edit.before is not None:
+                    before_count += 1
+                if edit.after is not None:
+                    after_count += 1
+                cursor += 1
+            b_start = before_count
+            a_start = after_count
+            while cursor < stop:
+                edit = edits[cursor]
+                if edit.before is not None:
+                    before_count += 1
+                if edit.after is not None:
+                    after_count += 1
+                cursor += 1
             window = edits[start:stop]
-            b_count = sum(edit.before is not None for edit in window)
-            a_count = sum(edit.after is not None for edit in window)
+            b_count = before_count - b_start
+            a_count = after_count - a_start
             rows.append(
                 _Row(
                     _HUNK,

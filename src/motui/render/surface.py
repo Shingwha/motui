@@ -52,6 +52,8 @@ _CONTROL_RE = re.compile(r"[\x00-\x08\x0a-\x1f\x7f-\x9f]")
 def _cells_only(text: str) -> str:
     """Delete control characters and normalize tabs: content must never carry
     terminal commands. Width is preserved."""
+    if not text or (text.isascii() and text.isprintable()):
+        return text  # printable ASCII needs no control-character scan
     if "\t" in text:
         text = text.replace("\t", " ")  # the repo's tab rule: one tab, one space
     if _CONTROL_RE.search(text) is None:
@@ -121,6 +123,28 @@ class Segment:
             object.__setattr__(self, "_width", visible_width(self.text))
         return self._width
 
+    @classmethod
+    def _from_sanitized(
+        cls,
+        text: str,
+        style: Style = NONE,
+        link: str | None = None,
+        action: str | None = None,
+    ) -> Segment:
+        """Build a run from canvas-owned, already-sanitized values.
+
+        Public construction always passes through :meth:`__post_init__`; the
+        cell buffer has already applied that gate once per write, so repeating
+        the control-character scan for every materialized run is pure overhead.
+        """
+        segment = object.__new__(cls)
+        object.__setattr__(segment, "text", text)
+        object.__setattr__(segment, "style", style)
+        object.__setattr__(segment, "link", link)
+        object.__setattr__(segment, "action", action)
+        object.__setattr__(segment, "_width", -1)
+        return segment
+
     def with_style(self, style: Style) -> Segment:
         """A copy of this run in ``style``; text, link and action ride along."""
         return Segment(self.text, style, link=self.link, action=self.action)
@@ -143,6 +167,13 @@ class Line:
         object.__setattr__(self, "_text", None)
         object.__setattr__(self, "_width", None)
 
+    @classmethod
+    def _from_known_width(cls, segments: Iterable[Segment], width: int) -> Line:
+        """Build a line whose display width is already known by its producer."""
+        line = cls(segments)
+        object.__setattr__(line, "_width", width)
+        return line
+
     # -- immutability ------------------------------------------------------
 
     def __setattr__(self, name: str, value: object) -> None:
@@ -158,7 +189,7 @@ class Line:
         """A line holding ``text`` in a single segment (``""`` -> empty line)."""
         if text == "":
             return cls()
-        return cls((Segment(text, style if style is not None else Style()),))
+        return cls((Segment(text, style if style is not None else NONE),))
 
     # -- views -------------------------------------------------------------
 
@@ -212,7 +243,7 @@ class Line:
                 kept.append(Segment(piece, seg.style, link=seg.link, action=seg.action))
                 used += visible_width(piece)
             break
-        marker_style = kept[-1].style if kept else Style()
+        marker_style = kept[-1].style if kept else NONE
         if kept and kept[-1].text:
             # Marker shares the truncated run's style and payloads: the same
             # run, one character longer -- so a truncated link's cells stay
@@ -374,6 +405,8 @@ def _fit_prefix(text: str, width: int) -> str:
     continuations stay attached."""
     if width <= 0:
         return ""
+    if text.isascii() and text.isprintable():
+        return text[:width]
     taken = ""
     for index in range(len(text)):
         candidate = text[: index + 1]
@@ -606,7 +639,7 @@ def _transparent(cell: _CellRun) -> bool:
     no payloads."""
     return (
         cell.text == " "
-        and cell.style == Style()
+        and cell.style == NONE
         and cell.link is None
         and cell.action is None
     )
@@ -635,7 +668,7 @@ def _paint_cells(top: list[_CellRun], base: list[_CellRun]) -> Line:
     for cell in top:
         if not _transparent(cell):
             base_style = (
-                base[slots[pos]].style if pos < len(slots) else Style()
+                base[slots[pos]].style if pos < len(slots) else NONE
             )
             placements[pos] = _CellRun(
                 cell.text,
@@ -668,7 +701,7 @@ def _paint_cells(top: list[_CellRun], base: list[_CellRun]) -> Line:
             out.append(_CellRun(" ", 1, cell.style))
             col += 1
             continue
-        out.append(_CellRun(" ", 1, Style()))
+        out.append(_CellRun(" ", 1, NONE))
         col += 1
     return Line(fuse(
         Segment(cell.text, cell.style, link=cell.link, action=cell.action)
@@ -767,23 +800,47 @@ def _wrap_chars(line: Line, width: int) -> list[Line]:
 
 def fuse(segments: Iterable[Segment]) -> list[Segment]:
     """Coalesce adjacent runs with equal styles and payloads; differently linked
-    runs must not merge into one link span."""
+    runs must not merge into one link span.
+
+    Text parts are accumulated and joined once per run.  Repeatedly rebuilding
+    a ``Segment`` and concatenating strings makes large plots quadratic.
+    """
     out: list[Segment] = []
-    for seg in segments:
+    parts: list[str] = []
+    current: Segment | None = None
+    run_style = NONE
+    run_link: str | None = None
+    run_action: str | None = None
+    for segment in segments:
         if (
-            out
-            and out[-1].style == seg.style
-            and out[-1].link == seg.link
-            and out[-1].action == seg.action
+            current is not None
+            and run_style == segment.style
+            and run_link == segment.link
+            and run_action == segment.action
         ):
-            out[-1] = Segment(
-                out[-1].text + seg.text,
-                seg.style,
-                link=seg.link,
-                action=seg.action,
+            parts.append(segment.text)
+            continue
+        if current is not None:
+            out.append(
+                current
+                if len(parts) == 1
+                else Segment._from_sanitized(  # pyright: ignore[reportPrivateUsage]
+                    "".join(parts), run_style, run_link, run_action
+                )
             )
-        else:
-            out.append(seg)
+        current = segment
+        parts = [segment.text]
+        run_style = segment.style
+        run_link = segment.link
+        run_action = segment.action
+    if current is not None:
+        out.append(
+            current
+            if len(parts) == 1
+            else Segment._from_sanitized(  # pyright: ignore[reportPrivateUsage]
+                "".join(parts), run_style, run_link, run_action
+            )
+        )
     return out
 
 

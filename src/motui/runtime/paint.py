@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ..core import Style
+from ..core.style import NONE
 from ..render import Line, Segment, Surface, cut_line
 from .ansi import (
     CLEAR_LINE,
@@ -23,17 +23,40 @@ def _row_write(index: int, styled: str) -> str:
 
 def _trim_trailing_blanks(line: Line) -> Line:
     """Avoid writing filler that the preceding clear-line already supplies."""
-    segments = list(line.segments)
-    while segments:
-        segment = segments[-1]
-        if segment.link is not None or segment.action is not None or segment.style != Style():
+    segments = line.segments
+    if not segments:
+        return line
+    last = segments[-1]
+    if (
+        last.link is not None
+        or last.action is not None
+        or last.style != NONE
+        or not last.text.endswith(" ")
+    ):
+        return line
+    trimmed = list(segments)
+    while trimmed:
+        segment = trimmed[-1]
+        if segment.link is not None or segment.action is not None or segment.style != NONE:
             break
         text = segment.text.rstrip(" ")
         if text:
-            segments[-1] = Segment(text, segment.style)
+            trimmed[-1] = Segment(text, segment.style)
             break
-        segments.pop()
-    return Line(segments)
+        trimmed.pop()
+    return Line(trimmed)
+
+
+def _same_source(left: Line, right: Line) -> bool:
+    """Line equality ignores actions; painter metadata must not."""
+    if left is right:
+        return True
+    if left != right:
+        return False
+    return all(
+        first.action == second.action
+        for first, second in zip(left.segments, right.segments, strict=True)
+    )
 
 
 class TerminalPainter:
@@ -43,6 +66,7 @@ class TerminalPainter:
         self._screen = screen
         self._sync = sync
         self._rows: list[Line] = []
+        self._source_rows: list[Line] = []
         self._width: int | None = None
         self._height: int | None = None
         self._anchor: tuple[int, int] | None = None
@@ -53,6 +77,7 @@ class TerminalPainter:
 
     def reset(self) -> None:
         self._rows = []
+        self._source_rows = []
         self._width = self._height = None
         self._anchor_emitted = None
 
@@ -65,18 +90,29 @@ class TerminalPainter:
             max(0, min(col, width - 1)),
         )
 
-    def paint(self, surface: Surface) -> None:
+    def paint(self, surface: Surface, *, refresh_size: bool = True) -> None:
         """Paint one surface, writing only rows that changed."""
-        self._screen.refresh_size()
+        if refresh_size:
+            self._screen.refresh_size()
         width, height = self._screen.width, self._screen.height
         full = (width, height) != (self._width, self._height)
-        rows = list(surface.rows[:height])
-        if len(rows) < height:
-            rows.extend(Line() for _ in range(height - len(rows)))
-        rows = [
-            _trim_trailing_blanks(cut_line(row, 0, width) if row.width > width else row)
-            for row in rows
-        ]
+        source_rows = list(surface.rows[:height])
+        if len(source_rows) < height:
+            source_rows.extend(Line() for _ in range(height - len(source_rows)))
+        rows: list[Line] = []
+        changed: list[int] = []
+        for index, row in enumerate(source_rows):
+            previous_source = self._source_rows[index] if index < len(self._source_rows) else None
+            if not full and previous_source is not None and _same_source(previous_source, row):
+                rows.append(self._rows[index])
+                continue
+            prepared = _trim_trailing_blanks(
+                cut_line(row, 0, width) if row.width > width else row
+            )
+            rows.append(prepared)
+            previous = self._rows[index] if index < len(self._rows) else None
+            if full or previous is None or previous != prepared:
+                changed.append(index)
 
         if self._screen.live:
             mode = self._screen.color_mode
@@ -88,10 +124,9 @@ class TerminalPainter:
                     for index, row in enumerate(rows)
                 )
             else:
-                for index, row in enumerate(rows):
-                    previous = self._rows[index] if index < len(self._rows) else None
-                    if previous is None or previous != row:
-                        writes.append(_row_write(index, styled_line(row, mode)))
+                writes.extend(
+                    _row_write(index, styled_line(rows[index], mode)) for index in changed
+                )
             anchor = self._clamped_anchor(width, height)
             if writes:
                 if anchor is not None:
@@ -103,6 +138,7 @@ class TerminalPainter:
                 self._anchor_emitted = anchor
 
         self._rows = rows
+        self._source_rows = source_rows
         self._width = width
         self._height = height
 

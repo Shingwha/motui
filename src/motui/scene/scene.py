@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, replace
-from typing import Protocol, runtime_checkable
+from typing import Protocol, TypeVar, runtime_checkable
 
 from ..core import Constraints, Measurement, Pos, Rect, Style
-from ..state import State
+from ..state import State, Subscription
 
 __all__ = [
     "Component",
@@ -19,6 +19,8 @@ __all__ = [
     "PaintTarget",
     "Scene",
 ]
+
+T = TypeVar("T")
 
 
 class DirtyFlags:
@@ -98,9 +100,18 @@ class Node:
         """Set the narrow invalidation sink called whenever this node is dirtied."""
         self._on_invalidate = callback
 
-    def bind(self, state: State[object], *, measure: bool = True, paint: bool = True) -> None:
-        """Mark this node dirty when ``state`` changes."""
-        state.subscribe(lambda _value: self.mark_dirty(measure=measure, paint=paint))
+    def bind(
+        self,
+        state: State[T],
+        *,
+        measure: bool = True,
+        arrange: bool = True,
+        paint: bool = True,
+    ) -> Subscription:
+        """Mark this node when ``state`` changes and return the subscription."""
+        return state.subscribe(
+            lambda _value: self.mark_dirty(measure=measure, arrange=arrange, paint=paint)
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -151,6 +162,8 @@ class Scene:
         self.root = root
         self.tree: LayoutTree | None = None
         self.generation = 0
+        self._bound_nodes: dict[int, Node] = {}
+        self._bound_callback: Callable[[], None] | None = None
 
     def layout(self, rect: Rect, constraints: Constraints | None = None) -> LayoutTree:
         """Measure and arrange the root at ``rect``."""
@@ -175,12 +188,15 @@ class Scene:
 
     def set_root(self, root: Component) -> None:
         """Replace the root and detach invalidation sinks from the old tree."""
-        if self.tree is not None:
-            self._bind_invalidation(self.tree.root, None)
+        for node in self._bound_nodes.values():
+            node.bind_invalidate(None)
+        self._bound_nodes.clear()
+        self._bound_callback = None
         self.root = root
         self.tree = None
 
     def _bind_invalidation(self, box: LayoutBox, callback: Callable[[], None] | None) -> None:
+        bound: dict[int, Node] = {}
         stack = [box]
         while stack:
             current = stack.pop()
@@ -190,8 +206,19 @@ class Scene:
                 else getattr(current.node, "node", None)
             )
             if isinstance(node, Node):
-                node.bind_invalidate(callback)
+                key = id(node)
+                bound[key] = node
+                if (
+                    self._bound_callback != callback
+                    or self._bound_nodes.get(key) is not node
+                ):
+                    node.bind_invalidate(callback)
             stack.extend(current.children)
+        for key, node in self._bound_nodes.items():
+            if key not in bound:
+                node.bind_invalidate(None)
+        self._bound_nodes = bound
+        self._bound_callback = callback
 
     def hit_test(self, pos: Pos) -> Hit | None:
         """Hit test against the retained layout tree."""
@@ -202,9 +229,10 @@ class Scene:
             if not box.clip_rect.contains(pos):
                 return None
             for child in reversed(box.children):
-                hit = walk(child, (*ancestors, box.node))
-                if hit is not None:
-                    return hit
+                if child.clip_rect.contains(pos):
+                    hit = walk(child, (*ancestors, box.node))
+                    if hit is not None:
+                        return hit
             hit = box.node.hit_test(box, pos)
             return replace(hit, ancestors=ancestors) if hit is not None else None
 

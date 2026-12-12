@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Generator, Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 
 from ..core import (
@@ -154,17 +155,33 @@ class TreeView:
         self._rect = Rect(width=1, height=0)
         self._typeahead = ""
         self._typeahead_anchor: str | None = None
-        self.model.nodes.subscribe(lambda _value: self.node.mark_dirty())
-        self.model.expanded.subscribe(lambda _value: self.node.mark_dirty())
+        self._operation_visible: tuple[tuple[TreeNode, int], ...] | None = None
+        self.node.bind(self.model.nodes)
+        self.node.bind(self.model.expanded)
         self.model.selected.subscribe(self._selected_changed)
-        self.model.query.subscribe(lambda _value: self.node.mark_dirty())
+        self.node.bind(self.model.query)
 
     def _visible(self) -> tuple[tuple[TreeNode, int], ...]:
         return tuple(self.model.visible())
 
+    @contextmanager
+    def _reuse_visible(
+        self, visible: tuple[tuple[TreeNode, int], ...]
+    ) -> Generator[None, None, None]:
+        previous = self._operation_visible
+        self._operation_visible = visible
+        try:
+            yield
+        finally:
+            self._operation_visible = previous
+
     def _selected_changed(self, node_id: str | None) -> None:
         self.node.mark_dirty()
-        node = self.selected
+        visible = self._operation_visible
+        if visible is None:
+            node = self.selected
+        else:
+            node = next((node for node, _depth in visible if node.id == node_id), None)
         if node is not None and self.on_select:
             self.on_select(node)
 
@@ -179,21 +196,26 @@ class TreeView:
         self._start = None
         self.node.mark_dirty()
 
-    def _selected_index(self) -> int:
+    def _selected_index(
+        self, visible: tuple[tuple[TreeNode, int], ...] | None = None
+    ) -> int:
         selected = self.model.selected.get()
+        snapshot = self._visible() if visible is None else visible
         return next(
-            (i for i, (node, _depth) in enumerate(self._visible()) if node.id == selected), 0
+            (i for i, (node, _depth) in enumerate(snapshot) if node.id == selected), 0
         )
 
-    def _range(self, height: int) -> tuple[int, int]:
-        visible = self._visible()
-        if len(visible) <= height:
-            return 0, len(visible)
+    def _range(
+        self, height: int, visible: tuple[tuple[TreeNode, int], ...] | None = None
+    ) -> tuple[int, int]:
+        snapshot = self._visible() if visible is None else visible
+        if len(snapshot) <= height:
+            return 0, len(snapshot)
         if self._start is not None:
-            start = max(0, min(self._start, len(visible) - height))
+            start = max(0, min(self._start, len(snapshot) - height))
             return start, start + height
-        index = self._selected_index()
-        start = max(0, min(index - height // 2, len(visible) - height))
+        index = self._selected_index(snapshot)
+        start = max(0, min(index - height // 2, len(snapshot) - height))
         return start, start + height
 
     def measure(self, constraints: Constraints) -> Measurement:
@@ -214,37 +236,67 @@ class TreeView:
     def select(self, index: int) -> bool:
         if self.disabled:
             return False
-        visible = self._visible()
+        return self._select_index(index, self._visible())
+
+    def _select_index(
+        self, index: int, visible: tuple[tuple[TreeNode, int], ...]
+    ) -> bool:
+        current = self._selected_index(visible)
         target = max(0, min(index, len(visible) - 1))
+        step = 1 if index >= current else -1
         while 0 <= target < len(visible):
             node = visible[target][0]
             if not node.disabled:
-                return self.model.selected.set(node.id)
-            target += 1 if index >= self._selected_index() else -1
+                with self._reuse_visible(visible):
+                    return self.model.selected.set(node.id)
+            target += step
         return False
 
     def select_id(self, node_id: str) -> bool:
         if self.disabled:
             return False
-        node = next((node for node, _depth in self._visible() if node.id == node_id), None)
-        return node is not None and not node.disabled and self.model.selected.set(node_id)
+        visible = self._visible()
+        node = next((node for node, _depth in visible if node.id == node_id), None)
+        if node is None or node.disabled:
+            return False
+        with self._reuse_visible(visible):
+            return self.model.selected.set(node_id)
 
     def move(self, delta: int) -> bool:
-        return self.select(self._selected_index() + delta)
+        visible = self._visible()
+        return self._move_index(delta, visible)
+
+    def _move_index(
+        self, delta: int, visible: tuple[tuple[TreeNode, int], ...]
+    ) -> bool:
+        return self._select_index(self._selected_index(visible) + delta, visible)
 
     def activate(self) -> bool:
         node = self.selected
+        return self._activate_node(node)
+
+    def _activate_node(self, node: TreeNode | None) -> bool:
         if self.disabled or node is None or node.disabled:
             return False
         if self.on_activate:
             self.on_activate(node)
         return True
 
+    def _toggle_node(
+        self, node_id: str, visible: tuple[tuple[TreeNode, int], ...]
+    ) -> bool:
+        with self._reuse_visible(visible):
+            return self.model.toggle(node_id)
+
     def typeahead(self, text: str) -> bool:
         """Select the next enabled node whose label starts with typed text."""
         if self.disabled or not text:
             return False
-        visible = self._visible()
+        return self._typeahead_with_visible(text, self._visible())
+
+    def _typeahead_with_visible(
+        self, text: str, visible: tuple[tuple[TreeNode, int], ...]
+    ) -> bool:
         enabled = [
             (index, node) for index, (node, _depth) in enumerate(visible) if not node.disabled
         ]
@@ -269,47 +321,50 @@ class TreeView:
             return False
         self._typeahead = typed
         self._typeahead_anchor = match.id
-        self.model.selected.set(match.id)
+        with self._reuse_visible(visible):
+            self.model.selected.set(match.id)
         self._start = None
         return True
 
     def on_key(self, event: KeyEvent) -> bool:
         if self.disabled:
             return False
+        visible = self._visible()
         if event.key == "up":
-            return self.move(-1)
+            return self._move_index(-1, visible)
         if event.key == "down":
-            return self.move(1)
+            return self._move_index(1, visible)
         if event.key == "home":
-            return self.select(0)
+            return self._select_index(0, visible)
         if event.key == "end":
-            return self.select(len(self._visible()) - 1)
-        node = self.selected
+            return self._select_index(len(visible) - 1, visible)
+        selected = self.model.selected.get()
+        node = next((node for node, _depth in visible if node.id == selected), None)
         if node is None or node.disabled:
             return False
         if event.key == "left":
             return (
-                self.model.toggle(node.id)
+                self._toggle_node(node.id, visible)
                 if node.id in self.model.expanded.get()
-                else self.move(-1)
+                else self._move_index(-1, visible)
             )
         if event.key == "right":
             return (
-                self.model.toggle(node.id)
+                self._toggle_node(node.id, visible)
                 if node.children and node.id not in self.model.expanded.get()
-                else self.move(1)
+                else self._move_index(1, visible)
             )
         if event.key in ("enter", "space"):
-            return self.activate()
+            return self._activate_node(node)
         if event.char and not event.modifiers and event.char.isprintable():
-            return self.typeahead(event.char)
+            return self._typeahead_with_visible(event.char, visible)
         return False
 
     def on_click(self, pos: Pos) -> bool:
         if self.disabled:
             return False
         visible = self._visible()
-        start, stop = self._range(self._rect.height)
+        start, stop = self._range(self._rect.height, visible)
         index = start + pos.y
         if not start <= index < stop or index >= len(visible):
             return False
@@ -317,16 +372,18 @@ class TreeView:
         if node.disabled:
             return False
         if node.children and pos.x <= depth * 2 + 1:
-            self.model.toggle(node.id)
-            self.model.selected.set(node.id)
+            with self._reuse_visible(visible):
+                self.model.toggle(node.id)
+                self.model.selected.set(node.id)
             return True
-        self.model.selected.set(node.id)
-        self.activate()
+        with self._reuse_visible(visible):
+            self.model.selected.set(node.id)
+        self._activate_node(node)
         return True
 
     def on_hover(self, pos: Pos) -> bool:
         visible = self._visible()
-        start, stop = self._range(self._rect.height)
+        start, stop = self._range(self._rect.height, visible)
         index = start + pos.y
         hovered = visible[index][0].id if start <= index < stop else None
         if hovered != self.hovered:
@@ -338,7 +395,7 @@ class TreeView:
         visible = self._visible()
         if not visible or box.rect.height <= 0:
             return
-        start, stop = self._range(box.rect.height)
+        start, stop = self._range(box.rect.height, visible)
         self._start = start
         for row, index in enumerate(range(start, stop)):
             node, depth = visible[index]

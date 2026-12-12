@@ -445,8 +445,8 @@ changing visible output.
 | Workload | Target |
 |---|---|
 | Idle frame | O(1), no layout or paint |
-| Scene 100×30 | p95 < 4 ms |
-| Dashboard 200×60 | p95 < 8 ms |
+| LIFE ENGINE editor 100×30 | p95 < 5 ms |
+| LIFE ENGINE simulation 100×30 | p95 < 8 ms |
 | 10k-row table scroll | < 1 ms/notch |
 | Overlay 100×30 | p95 < 2 ms |
 | Unchanged frame | zero terminal bytes |
@@ -466,7 +466,7 @@ exact gates.
 - `headless_app` exercises the real application pipeline without a TTY.
 - `ScriptedEvents` replays input without sleeping.
 - `Emulator` rebuilds the cell grid from painter bytes.
-- Nine Signal Lab semantic goldens pin visible output.
+- One LIFE ENGINE semantic golden pins the visible laboratory frame.
 - `tools/api.py` pins exported names and selected method signatures.
 - `tools/growth.py` proves defaulted value fields remain additive.
 - Core and demo wheels are built and installed into a temporary environment for

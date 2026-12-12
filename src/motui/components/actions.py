@@ -51,7 +51,7 @@ class Toggle:
         self.theme = (theme or DEFAULT_THEME).resolve(styles)
         self.glyphs = glyphs or GLYPHS
         self.node = Node()
-        self.state.subscribe(lambda _value: self.node.mark_dirty())
+        self.node.bind(self.state, measure=False, arrange=False)
 
     def measure(self, constraints: Constraints) -> Measurement:
         return Measurement(
@@ -182,7 +182,7 @@ class Slider:
         self.theme = (theme or DEFAULT_THEME).resolve(styles)
         self.glyphs = glyphs or GLYPHS
         self.node = Node()
-        self.state.subscribe(lambda _value: self.node.mark_dirty())
+        self.node.bind(self.state)
 
     def _snap(self, value: float) -> float:
         value = max(self.minimum, min(self.maximum, value))

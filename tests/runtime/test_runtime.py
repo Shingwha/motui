@@ -51,6 +51,9 @@ def test_application_renders_and_dispatches_through_public_services() -> None:
     assert app.dispatch(KeyEvent("x")) is True
     assert calls == ["x"]
     assert app.session.dirty is True
+    app.render_now(20, 4)
+    assert app.dispatch(KeyEvent("unbound")) is False
+    assert app.session.dirty is False
 
 
 def test_application_timer_callbacks_request_render() -> None:

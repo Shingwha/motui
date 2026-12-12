@@ -173,6 +173,8 @@ class TableView[T]:
             raise ValueError("table needs at least one column")
         self.model = model
         self.columns = tuple(columns)
+        self._wrap_columns = self.columns
+        self._has_wrap = any(spec.wrap for spec in self.columns)
         self.max_rows = max_rows
         self.on_activate = on_activate
         self.disabled = disabled
@@ -186,12 +188,18 @@ class TableView[T]:
         self._rect = Rect(width=3, height=3)
         self._width_version = -1
         self._width_cache: dict[int, int] = {}
-        self.model.rows.subscribe(lambda _value: self.node.mark_dirty())
-        self.model.selected.subscribe(lambda _value: self.node.mark_dirty())
-        self.model.marked.subscribe(lambda _value: self.node.mark_dirty())
+        self.node.bind(self.model.rows)
+        self.node.bind(self.model.selected, measure=False, arrange=False)
+        self.node.bind(self.model.marked, measure=False, arrange=False)
 
     def _values(self) -> Sequence[T]:
         return self.model.rows.get()
+
+    def _wrap_enabled(self) -> bool:
+        if self._wrap_columns is not self.columns:
+            self._wrap_columns = self.columns
+            self._has_wrap = any(spec.wrap for spec in self.columns)
+        return self._has_wrap
 
     @property
     def selected(self) -> T | None:
@@ -256,7 +264,7 @@ class TableView[T]:
             return 0
         if not count:
             return 4
-        if not any(spec.wrap for spec in self.columns):
+        if not self._wrap_enabled():
             return 2 * count + 3
         height = 3
         for index in range(count):
@@ -273,45 +281,78 @@ class TableView[T]:
         start, rows = self._visible_rows(rect)
         return start, rows[-1][0] + 1 if rows else start
 
-    def _row_texts(self, index: int, widths: Sequence[int]) -> list[list[str]]:
+    def _row_texts(
+        self,
+        index: int,
+        widths: Sequence[int],
+        wrapped_cache: dict[int, tuple[int, dict[int, list[str]]]] | None = None,
+    ) -> list[list[str]]:
         row = self._values()[index]
+        cached = wrapped_cache.get(index) if wrapped_cache is not None else None
+        wrapped = cached[1] if cached is not None else {}
         columns: list[list[str]] = []
-        for spec, width in zip(self.columns, widths, strict=True):
-            text = self._text(spec, row)
-            lines = wrap_text(text, width) if spec.wrap and width > 0 else [text]
+        for column, (spec, width) in enumerate(zip(self.columns, widths, strict=True)):
+            lines = wrapped.get(column)
+            if lines is None:
+                text = self._text(spec, row)
+                lines = wrap_text(text, width) if spec.wrap and width > 0 else [text]
             columns.append(lines)
         return columns
 
-    def _row_height(self, index: int, widths: Sequence[int]) -> int:
-        if not any(spec.wrap for spec in self.columns):
+    def _row_height(
+        self,
+        index: int,
+        widths: Sequence[int],
+        wrapped_cache: dict[int, tuple[int, dict[int, list[str]]]] | None = None,
+    ) -> int:
+        if not self._wrap_enabled():
             return 1
+        if wrapped_cache is not None:
+            cached = wrapped_cache.get(index)
+            if cached is not None:
+                return cached[0]
         row = self._values()[index]
         height = 1
-        for spec, width in zip(self.columns, widths, strict=True):
+        wrapped: dict[int, list[str]] = {}
+        for column, (spec, width) in enumerate(zip(self.columns, widths, strict=True)):
             if spec.wrap and width > 0:
-                height = max(height, len(wrap_text(self._text(spec, row), width)))
+                lines = wrap_text(self._text(spec, row), width)
+                wrapped[column] = lines
+                height = max(height, len(lines))
+        if wrapped_cache is not None:
+            wrapped_cache[index] = (height, wrapped)
         return height
 
     def _collect_visible_rows(
-        self, start: int, widths: Sequence[int], height: int
+        self,
+        start: int,
+        widths: Sequence[int],
+        height: int,
+        wrapped_cache: dict[int, tuple[int, dict[int, list[str]]]] | None = None,
     ) -> list[tuple[int, int, int]]:
         rows: list[tuple[int, int, int]] = []
         offset = 0
         for index in range(start, len(self._values())):
             if offset >= height:
                 break
-            row_height = self._row_height(index, widths)
+            row_height = self._row_height(index, widths, wrapped_cache)
             rows.append((index, offset, row_height))
             offset += row_height + 1
         return rows
 
-    def _visible_rows(self, rect: Rect) -> tuple[int, list[tuple[int, int, int]]]:
+    def _visible_rows(
+        self,
+        rect: Rect,
+        widths: Sequence[int] | None = None,
+        wrapped_cache: dict[int, tuple[int, dict[int, list[str]]]] | None = None,
+    ) -> tuple[int, list[tuple[int, int, int]]]:
         """Return the retained start and ``(index, offset, row_height)`` entries.
 
         Offsets start at the first data line (``y=3``); the rule after each
         record consumes one line but is not part of its hit area.
         """
-        widths = self._column_widths(max(0, rect.width - 2))
+        if widths is None:
+            widths = self._column_widths(max(0, rect.width - 2))
         height = self._inner_height(rect)
         count = len(self._values())
         if height <= 0 or count == 0:
@@ -322,13 +363,13 @@ class TableView[T]:
             start = max(0, min(self._start, count - 1))
         else:
             start = max(0, min((selected or 0) - capacity // 2, max(0, count - capacity)))
-        rows = self._collect_visible_rows(start, widths, height)
+        rows = self._collect_visible_rows(start, widths, height, wrapped_cache)
         if selected is not None and not any(index == selected for index, _offset, _height in rows):
             start = max(0, selected - capacity // 2)
-            rows = self._collect_visible_rows(start, widths, height)
+            rows = self._collect_visible_rows(start, widths, height, wrapped_cache)
             if not any(index == selected for index, _offset, _height in rows):
                 start = selected
-                rows = self._collect_visible_rows(start, widths, height)
+                rows = self._collect_visible_rows(start, widths, height, wrapped_cache)
         return start, rows
 
     def measure(self, constraints: Constraints) -> Measurement:
@@ -541,14 +582,15 @@ class TableView[T]:
             )
             x += 1
 
-        start, rows = self._visible_rows(rect)
+        wrapped_cache: dict[int, tuple[int, dict[int, list[str]]]] = {}
+        start, rows = self._visible_rows(rect, widths, wrapped_cache)
         self._start = start
         selected_id = self.model.selected.get()
         marked = self.model.marked.get()
         data_height = self._inner_height(rect)
         count = len(self._values())
         for index, offset, row_height in rows:
-            columns = self._row_texts(index, widths)
+            columns = self._row_texts(index, widths, wrapped_cache)
             row_id = self.model.id_at(index)
             band = self.theme.rows.band(
                 active=row_id == selected_id and self.focused,

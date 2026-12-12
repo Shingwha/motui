@@ -66,17 +66,6 @@ class TrackSpec:
         return int(self.value) if self.kind == "fixed" else 0
 
 
-def _measurement(width: int, height: int, constraints: Constraints) -> Measurement:
-    """Clamp a preferred size to both constraint bounds, including zero."""
-    limited_height = (
-        height if constraints.max_height is None else min(height, constraints.max_height)
-    )
-    return Measurement(
-        width=max(constraints.min_width, min(width, constraints.max_width)),
-        height=max(constraints.min_height, limited_height),
-    )
-
-
 def _effective_gap(gap: int, span: int, intervals: int) -> int:
     """Reserve gaps before tracks, shrinking them evenly when space is tight."""
     return min(gap, span // intervals) if intervals > 0 else 0
@@ -203,7 +192,7 @@ class _LinearLayout:
 
     def measure(self, constraints: Constraints) -> Measurement:
         if not self.children:
-            return _measurement(0, 0, constraints)
+            return Measurement(width=0, height=0).constrain(constraints)
         intervals = len(self.children) - 1
         if self.axis is Axis.Y and constraints.max_height is None:
             specs = _tracks_for(self.tracks, len(self.children))
@@ -222,7 +211,7 @@ class _LinearLayout:
             ]
             main = sum(bases) + self.gap * intervals
             cross = max((item.width for item in measured), default=0)
-            return _measurement(cross, main, constraints)
+            return Measurement(width=cross, height=main).constrain(constraints)
         preferred_span = self._main_span(constraints)
         gap = _effective_gap(self.gap, preferred_span, intervals)
         main_span = max(0, preferred_span - gap * intervals)
@@ -233,15 +222,17 @@ class _LinearLayout:
             for item, spec in zip(measured, specs, strict=True)
         ]
         sizes = _allocate_tracks(bases, specs, main_span)
-        measured = self._measure_at_sizes(sizes, constraints)
-        main = sum(sizes) + gap * intervals
-        cross = max(
-            (item.height if self.axis is Axis.X else item.width for item in measured),
-            default=0,
-        )
         if self.axis is Axis.X:
-            return _measurement(main, cross, constraints)
-        return _measurement(cross, main, constraints)
+            measured = self._measure_at_sizes(sizes, constraints)
+            cross = max((item.height for item in measured), default=0)
+        else:
+            # Column children receive the full cross-axis width in both
+            # measure and arrange; their measured widths are already final.
+            cross = max((item.width for item in measured), default=0)
+        main = sum(sizes) + gap * intervals
+        if self.axis is Axis.X:
+            return Measurement(width=main, height=cross).constrain(constraints)
+        return Measurement(width=cross, height=main).constrain(constraints)
 
     def arrange(self, rect: Rect, constraints: Constraints) -> LayoutBox:
         if not self.children:
@@ -400,7 +391,7 @@ class Split:
             )
             width = max(first.width, second.width)
             height = first.height + second.height + self.gap
-        return _measurement(width, height, constraints)
+        return Measurement(width=width, height=height).constrain(constraints)
 
     def arrange(self, rect: Rect, constraints: Constraints) -> LayoutBox:
         span = rect.width if self.axis is Axis.X else rect.height
@@ -465,7 +456,9 @@ class Padding:
                 else max(0, constraints.max_height - vertical),
             )
         )
-        return _measurement(child.width + horizontal, child.height + vertical, constraints)
+        return Measurement(
+            width=child.width + horizontal, height=child.height + vertical
+        ).constrain(constraints)
 
     def arrange(self, rect: Rect, constraints: Constraints) -> LayoutBox:
         horizontal = self.insets.left + self.insets.right
@@ -523,7 +516,7 @@ class Sized:
         )
         width = child.width if self.width is None else self.width
         height = child.height if self.height is None else self.height
-        return _measurement(width, height, constraints)
+        return Measurement(width=width, height=height).constrain(constraints)
 
     def arrange(self, rect: Rect, constraints: Constraints) -> LayoutBox:
         measure_width = rect.width if self.width is None else min(self.width, rect.width)
@@ -560,7 +553,7 @@ class Spacer:
         self.node = Node()
 
     def measure(self, constraints: Constraints) -> Measurement:
-        return _measurement(self.width, self.height, constraints)
+        return Measurement(width=self.width, height=self.height).constrain(constraints)
 
     def arrange(self, rect: Rect, constraints: Constraints) -> LayoutBox:
         return LayoutBox(self, rect, rect, rect, version=self.node.version)
@@ -581,7 +574,7 @@ class Stack:
 
     def measure(self, constraints: Constraints) -> Measurement:
         if not self.children:
-            return _measurement(0, 0, constraints)
+            return Measurement(width=0, height=0).constrain(constraints)
         measured = [
             child.measure(
                 Constraints(
@@ -591,11 +584,10 @@ class Stack:
             )
             for child in self.children
         ]
-        return _measurement(
-            max(item.width for item in measured),
-            max(item.height for item in measured),
-            constraints,
-        )
+        return Measurement(
+            width=max(item.width for item in measured),
+            height=max(item.height for item in measured),
+        ).constrain(constraints)
 
     def arrange(self, rect: Rect, constraints: Constraints) -> LayoutBox:
         boxes = tuple(
@@ -636,7 +628,7 @@ class Align:
 
     def measure(self, constraints: Constraints) -> Measurement:
         measured = self.child.measure(constraints)
-        return _measurement(measured.width, measured.height, constraints)
+        return Measurement(width=measured.width, height=measured.height).constrain(constraints)
 
     def arrange(self, rect: Rect, constraints: Constraints) -> LayoutBox:
         measured = self.child.measure(Constraints(max_width=rect.width, max_height=rect.height))
@@ -692,7 +684,7 @@ class Grid:
 
     def measure(self, constraints: Constraints) -> Measurement:
         if not self.children:
-            return _measurement(0, 0, constraints)
+            return Measurement(width=0, height=0).constrain(constraints)
         cell_width = self._cell_width(constraints.max_width)
         measured = [
             child.measure(
@@ -706,7 +698,7 @@ class Grid:
         gap = _effective_gap(self.gap, constraints.max_width, self.columns - 1)
         width = natural_width * self.columns + gap * (self.columns - 1)
         height = natural_height * rows + self.gap * (rows - 1)
-        return _measurement(width, height, constraints)
+        return Measurement(width=width, height=height).constrain(constraints)
 
     def arrange(self, rect: Rect, constraints: Constraints) -> LayoutBox:
         if not self.children:

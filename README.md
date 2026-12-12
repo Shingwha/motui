@@ -33,7 +33,7 @@ uv add motui
 The demo is a separate distribution:
 
 ```bash
-uv run --project demo python -m motui_demo --list
+uv run --project demo python -m motui_demo --headless
 ```
 
 ## Quickstart
@@ -243,27 +243,29 @@ text.
 
 ## Performance
 
-`tools/framebench.py` records the renderer, dashboard, 10k-row table scroll,
-overlay, replay, and render-hash workloads. The design budgets are:
+`tools/framebench.py` records LIFE ENGINE rendering and 32 gen/s simulation,
+10k-row table scroll, overlay, replay, and render-hash workloads. The design
+budgets are:
 
 | Workload | Budget |
 |---|---|
-| Splash/scene 100×30 | p95 < 4 ms |
-| Dashboard 200×60 | p95 < 8 ms |
+| LIFE ENGINE editor 100×30 | p95 < 5 ms |
+| LIFE ENGINE simulation 100×30 | p95 < 8 ms |
 | 10k-row table scroll | < 1 ms/notch |
 | Overlay 100×30 | p95 < 2 ms |
 | Unchanged frame | zero terminal bytes |
 
 ## Demo
 
-The external Signal Lab contains nine scenes: `splash`, `menu`, `components`,
-`layout`, `motion`, `dashboard`, `terminal`, `themes`, and `gallery`.
+The external demo is **LIFE ENGINE**, a terminal cellular-automata laboratory
+with a 48×24 square-cell field, Conway/HighLife/Seeds/Day & Night rules,
+classic pattern stamps, playback controls, trails, live statistics and JSON
+projects. It opens with a deterministic living starter scene.
 
 ```bash
-uv run --project demo python -m motui_demo --list
-uv run --project demo python -m motui_demo --pages
 uv run --project demo python -m motui_demo --headless
 uv run --project demo python -m motui_demo
+uv run --project demo python -m motui_demo --headless --width 120 --height 40
 ```
 
 ## Docs

@@ -30,6 +30,11 @@ history remains available in Git; this file describes the 3.0 line.
   reserve the Demo status row before painting scene content.
 - Markdown caches multiple measured widths, and pixel/drawing canvases skip
   unstyled blank writes to keep restored visuals within frame budgets.
+- Rendering now coalesces styled runs in linear time, caches derived widths and
+  sparkline surfaces, preserves grapheme clusters in fast paths, and avoids
+  repainting for unconsumed input or unchanged terminal rows.
+- Markdown accepts unhashable custom highlighters, and Code/Markdown reuse the
+  default syntax engine per theme.
 
 ### Added
 
@@ -50,6 +55,14 @@ history remains available in Git; this file describes the 3.0 line.
   rules, consistent border styling, and natural grid height.
 - `Panel` titles use the classic `─ title ─` border form; `Row` children keep
   natural heights and align at the top. `Divider` remains centered.
+- Component state binding, surface blitting, and measurement clamping now share
+  single implementations.
+- The external `motui-demo` distribution is now LIFE ENGINE: a 48×24
+  square-cell cellular-automata laboratory with Conway/HighLife/Seeds/Day &
+  Night rules, classic patterns, trails, live statistics, JSON projects, and a
+  deterministic living starter scene.
+- `framebench.py` measures LIFE ENGINE editor rendering and 32 gen/s simulation
+  in addition to the generic table and overlay workloads.
 
 ## [3.0.0] — 2026-12-11
 

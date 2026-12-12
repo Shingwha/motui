@@ -33,16 +33,6 @@ __all__ = ["Collapsible", "Panel", "ScrollView"]
 ContentExtent = int | Callable[[], int]
 
 
-def _clamp_measurement(width: int, height: int, constraints: Constraints) -> Measurement:
-    limited_height = (
-        height if constraints.max_height is None else min(height, constraints.max_height)
-    )
-    return Measurement(
-        width=max(constraints.min_width, min(width, constraints.max_width)),
-        height=max(constraints.min_height, limited_height),
-    )
-
-
 class Panel:
     """A framed, padded container with an optional title in its top border.
 
@@ -93,7 +83,9 @@ class Panel:
                 else max(0, constraints.max_height - vertical),
             )
         )
-        return _clamp_measurement(child.width + horizontal, child.height + vertical, constraints)
+        return Measurement(
+            width=child.width + horizontal, height=child.height + vertical
+        ).constrain(constraints)
 
     def arrange(self, rect: Rect, constraints: Constraints) -> LayoutBox:
         horizontal = self.padding * 2 + (2 if self.frame else 0)
@@ -189,7 +181,7 @@ class Collapsible:
         self.theme = theme or DEFAULT_THEME
         self.glyphs = glyphs or GLYPHS
         self.node = Node()
-        self.state.subscribe(lambda _value: self.node.mark_dirty())
+        self.node.bind(self.state)
 
     @property
     def header(self) -> str:
@@ -217,7 +209,7 @@ class Collapsible:
             )
         )
         height = header if collapsed else child.height + header
-        return _clamp_measurement(child.width, height, constraints)
+        return Measurement(width=child.width, height=height).constrain(constraints)
 
     def arrange(self, rect: Rect, constraints: Constraints) -> LayoutBox:
         header = 1 if self.title and rect.height > 0 else 0
@@ -316,7 +308,7 @@ class ScrollView:
             self.model.x_extent,
             self.model.x_viewport,
         ):
-            state.subscribe(lambda _value: self.node.mark_dirty())
+            self.node.bind(state)
         self._rect = Rect()
         self._viewport_rect = Rect()
         self._show_x = False
@@ -389,7 +381,7 @@ class ScrollView:
         height = content_height if self.height is None else self.height
         if constraints.max_height is not None:
             height = min(height, constraints.max_height)
-        return _clamp_measurement(width, height, constraints)
+        return Measurement(width=width, height=height).constrain(constraints)
 
     def arrange(self, rect: Rect, constraints: Constraints) -> LayoutBox:
         child = self.child.measure(Constraints(max_width=rect.width))

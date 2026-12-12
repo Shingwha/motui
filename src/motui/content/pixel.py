@@ -11,7 +11,7 @@ from types import MappingProxyType
 
 from ..core import DEFAULT_THEME, Constraints, Measurement, Pos, Rect, Style, Theme
 from ..core.style import NONE, Color
-from ..render import Line, Segment, Surface, fuse
+from ..render import Line, Renderer, Segment, Surface
 from ..scene import Hit, LayoutBox, Node, PaintTarget
 
 __all__ = [
@@ -482,6 +482,8 @@ def quantize(layers: Sequence[PixelLayer], palette: PixelPalette) -> list[Line]:
     for cy in range(rows):
         row_base = cy * 4 * width
         segments: list[Segment] = []
+        run_chars: list[str] = []
+        run_style = NONE
         for cx in range(cols):
             char = " "
             style = NONE
@@ -503,7 +505,8 @@ def quantize(layers: Sequence[PixelLayer], palette: PixelPalette) -> list[Line]:
                         solo, solo_count, peak = inked, 1, heat
                     elif inked == solo:
                         solo_count += 1
-                        peak = max(peak, heat)
+                        if heat > peak:
+                            peak = heat
                     else:
                         if stats is None:
                             stats = {solo: [solo_count, peak]}
@@ -512,7 +515,8 @@ def quantize(layers: Sequence[PixelLayer], palette: PixelPalette) -> list[Line]:
                             stats[inked] = [1, heat]
                         else:
                             entry[0] += 1
-                            entry[1] = max(entry[1], heat)
+                            if heat > entry[1]:
+                                entry[1] = heat
                 if not bits:
                     continue
                 if marker is Marker.BRAILLE:
@@ -536,8 +540,24 @@ def quantize(layers: Sequence[PixelLayer], palette: PixelPalette) -> list[Line]:
                 quad = styles.get(slot_id, fallback)
                 style = quad[variant] if peak >= _COOL_AT else quad[variant + 1]
                 break
-            segments.append(Segment(char, style))
-        out.append(Line(fuse(segments)))
+            if run_chars and style == run_style:
+                run_chars.append(char)
+                continue
+            if run_chars:
+                segments.append(
+                    Segment._from_sanitized(  # pyright: ignore[reportPrivateUsage]
+                        "".join(run_chars), run_style
+                    )
+                )
+            run_chars = [char]
+            run_style = style
+        if run_chars:
+            segments.append(
+                Segment._from_sanitized(  # pyright: ignore[reportPrivateUsage]
+                    "".join(run_chars), run_style
+                )
+            )
+        out.append(Line._from_known_width(segments, cols))  # pyright: ignore[reportPrivateUsage]
     return out
 
 
@@ -861,25 +881,7 @@ class PixelCanvas:
         return LayoutBox(self, rect, rect, rect, version=self.node.version)
 
     def paint(self, box: LayoutBox, canvas: PaintTarget) -> None:
-        for y, row in enumerate(self.surface().rows[: box.rect.height]):
-            x = box.rect.x
-            for segment in row.segments:
-                if x >= box.rect.right:
-                    break
-                if (
-                    segment.text.strip(" ")
-                    or segment.style != NONE
-                    or segment.link is not None
-                    or segment.action is not None
-                ):
-                    canvas.write(
-                        Pos(x=x, y=box.rect.y + y),
-                        segment.text,
-                        segment.style,
-                        link=segment.link,
-                        action=segment.action,
-                    )
-                x += segment.width
+        Renderer.blit(self.surface(), box.rect, canvas)
 
     def hit_test(self, box: LayoutBox, pos: Pos) -> Hit | None:
         return None

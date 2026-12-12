@@ -75,6 +75,7 @@ def _color_code(
     return f"{48 if background else 38};5;{index}"
 
 
+@lru_cache(maxsize=4096)
 def sgr_prefix(style: Style, mode: ColorMode = "truecolor") -> str:
     """Render ``style`` as an SGR prefix for ``mode``."""
     codes: list[str] = []
@@ -101,7 +102,6 @@ def _segment_bytes(segment: Segment, prefix: str) -> str:
     return prefix + hyperlink_open(segment.link) + segment.text + hyperlink_close()
 
 
-@lru_cache(maxsize=4096)
 def _styled_line(line: Line, mode: ColorMode) -> str:
     parts: list[str] = []
     for segment in line.segments:

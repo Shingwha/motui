@@ -147,7 +147,7 @@ class Select:
         self.node = Node()
         self._rect = Rect(width=1, height=0)
         self._start = 0
-        self.state.subscribe(lambda _value: self.node.mark_dirty())
+        self.node.bind(self.state)
 
     @property
     def selected(self) -> Option | None:
@@ -322,7 +322,7 @@ class MultiSelect(Select):
         )
         self.marked = marked or State(frozenset())
         self.on_change = on_change
-        self.marked.subscribe(lambda _value: self.node.mark_dirty())
+        self.node.bind(self.marked)
 
     @property
     def values(self) -> list[object]:
@@ -433,9 +433,9 @@ class ComboBox:
         self.glyphs = glyphs or GLYPHS
         self.node = Node()
         self._rect = Rect(width=1, height=1)
-        self.state.subscribe(lambda _value: self.node.mark_dirty())
-        self.query.subscribe(lambda _value: self.node.mark_dirty())
-        self.is_open.subscribe(lambda _value: self.node.mark_dirty())
+        self.node.bind(self.state)
+        self.node.bind(self.query)
+        self.node.bind(self.is_open)
 
     def _filtered(self) -> tuple[Option, ...]:
         query = self.query.get().strip().casefold()
@@ -633,7 +633,7 @@ class Tabs:
         self.theme = (theme or DEFAULT_THEME).resolve(styles)
         self.glyphs = glyphs or GLYPHS
         self.node = Node()
-        self.state.subscribe(lambda _value: self.node.mark_dirty())
+        self.node.bind(self.state)
 
     def measure(self, constraints: Constraints) -> Measurement:
         width = sum(visible_width(item) + 3 for item in self.items)
@@ -818,8 +818,8 @@ class MenuBar(Tabs):
         )
         self.menu_open = State(False)
         self.menu_index = State(0)
-        self.menu_open.subscribe(lambda _value: self.node.mark_dirty(measure=True))
-        self.menu_index.subscribe(lambda _value: self.node.mark_dirty(paint=True))
+        self.node.bind(self.menu_open)
+        self.node.bind(self.menu_index, measure=False, arrange=False)
 
     def measure(self, constraints: Constraints) -> Measurement:
         measured = super().measure(constraints)

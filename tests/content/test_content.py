@@ -37,3 +37,16 @@ def test_sparkline_renders_one_row_per_value_range() -> None:
     text = _text(Sparkline([0.0, 0.5, 1.0], width=3), width=3, height=1)
     assert len(text) == 3
     assert text[0] != text[-1]
+
+
+def test_sparkline_domain_change_invalidates_cached_surface() -> None:
+    spark = Sparkline([0.0, 0.25], width=2, height=3, marker="cell")
+
+    def surface() -> object:
+        return Renderer().render(
+            Scene(spark).layout(Rect(width=2, height=3)), 2, 3
+        )
+
+    before = surface()
+    spark.domain = (0.0, 1.0)
+    assert surface() != before

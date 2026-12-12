@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from ..core import Constraints, Measurement, Pos, Rect, Theme, visible_width
+from ..core import Constraints, Measurement, Pos, Rect, Theme
 from ..render import Segment
 from ..scene import Hit, LayoutBox, Node, PaintTarget
 
@@ -25,7 +25,7 @@ class RichText:
         self.node = Node()
 
     def measure(self, constraints: Constraints) -> Measurement:
-        width = min(constraints.max_width, sum(visible_width(span.text) for span in self.spans))
+        width = min(constraints.max_width, sum(span.width for span in self.spans))
         return Measurement(
             width=width,
             height=0 if constraints.max_height == 0 else (1 if self.spans else 0),
@@ -46,7 +46,7 @@ class RichText:
                 link=span.link,
                 action=span.action,
             )
-            x += visible_width(span.text)
+            x += span.width
 
     def hit_test(self, box: LayoutBox, pos: Pos) -> Hit | None:
         return Hit(self, box, pos) if box.rect.contains(pos) else None

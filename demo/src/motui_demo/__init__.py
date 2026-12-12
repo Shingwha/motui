@@ -1,6 +1,6 @@
-"""Signal Lab showcase for the MotUI 3 public API."""
+"""LIFE ENGINE: a terminal cellular-automata laboratory."""
 
-from .cli import main
-from .showcase import SCENES, Showcase, scene_text
+from .app import EditTool, LifeEngineApp
+from .cli import main, scene_text
 
-__all__ = ["SCENES", "Showcase", "main", "scene_text"]
+__all__ = ["EditTool", "LifeEngineApp", "main", "scene_text"]

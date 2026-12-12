@@ -196,7 +196,7 @@ without sleeping.
 python -m motui --pages
 
 # 3.0
-uv run --project demo python -m motui_demo --pages
+uv run --project demo python -m motui_demo --headless
 ```
 
 The demo is not part of the `motui` wheel and is not public library API.

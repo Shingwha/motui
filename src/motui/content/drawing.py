@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Iterable
+from collections.abc import Generator, Iterable
+from contextlib import contextmanager
 
 from ..core import (
     GLYPHS,
@@ -18,7 +19,7 @@ from ..core import (
 )
 from ..core.glyphs import Border, Glyphs
 from ..core.style import NONE
-from ..render import Cell, Line, Segment, Surface, fuse
+from ..render import Cell, Line, Renderer, Segment, Surface, fuse
 from ..render.surface import sanitize_text
 from ..scene import Hit, LayoutBox, Node, PaintTarget
 
@@ -59,6 +60,9 @@ class DrawingCanvas:
         self.node = Node()
         self._cells: list[list[Cell]] = []
         self._surface_cache: Surface | None = None
+        self._batch_depth = 0
+        self._batch_pending = False
+        self._batch_geometry = False
         self._reset_storage()
 
     # -- geometry and configuration ----------------------------------------
@@ -114,7 +118,24 @@ class DrawingCanvas:
 
     def _invalidate(self, *, geometry: bool = False) -> None:
         self._surface_cache = None
+        if self._batch_depth:
+            self._batch_pending = True
+            self._batch_geometry = self._batch_geometry or geometry
+            return
         self.node.mark_dirty(measure=geometry, arrange=geometry, paint=True)
+
+    @contextmanager
+    def _batch(self) -> Generator[None, None, None]:
+        self._batch_depth += 1
+        try:
+            yield
+        finally:
+            self._batch_depth -= 1
+            if self._batch_depth == 0 and self._batch_pending:
+                geometry = self._batch_geometry
+                self._batch_pending = False
+                self._batch_geometry = False
+                self.node.mark_dirty(measure=geometry, arrange=geometry, paint=True)
 
     def resize(self, width: int, height: int) -> None:
         """Resize the drawing, discarding its ink on a real size change."""
@@ -156,20 +177,21 @@ class DrawingCanvas:
         col = x
         previous = 0
         ink = style or NONE
-        for start, end, width in cell_spans(text):
-            if start > previous and col > 0:
-                self._append_combining(col - 1, y, text[previous:start])
-            if col < 0:
+        with self._batch():
+            for start, end, width in cell_spans(text):
+                if start > previous and col > 0:
+                    self._append_combining(col - 1, y, text[previous:start])
+                if col < 0:
+                    col += width
+                    previous = end
+                    continue
+                if col + width > self._width:
+                    break
+                self._write(col, y, text[start:end], width, ink)
                 col += width
                 previous = end
-                continue
-            if col + width > self._width:
-                break
-            self._write(col, y, text[start:end], width, ink)
-            col += width
-            previous = end
-        if previous < len(text) and col > 0:
-            self._append_combining(col - 1, y, text[previous:])
+            if previous < len(text) and col > 0:
+                self._append_combining(col - 1, y, text[previous:])
 
     def hline(
         self,
@@ -181,8 +203,9 @@ class DrawingCanvas:
     ) -> None:
         """Draw ``length`` cells to the right from ``(x, y)``."""
         mark = self.glyphs.box.top if char is None else char
-        for offset in range(max(0, int(length))):
-            self.put(x + offset, y, mark, style)
+        with self._batch():
+            for offset in range(max(0, int(length))):
+                self.put(x + offset, y, mark, style)
 
     def vline(
         self,
@@ -194,8 +217,9 @@ class DrawingCanvas:
     ) -> None:
         """Draw ``length`` cells downward from ``(x, y)``."""
         mark = self.glyphs.box.left if char is None else char
-        for offset in range(max(0, int(length))):
-            self.put(x, y + offset, mark, style)
+        with self._batch():
+            for offset in range(max(0, int(length))):
+                self.put(x, y + offset, mark, style)
 
     def box(
         self,
@@ -211,35 +235,37 @@ class DrawingCanvas:
         if width <= 0 or height <= 0:
             return
         marks = self.glyphs.box if border is None else border
-        if height == 1:
+        with self._batch():
+            if height == 1:
+                for column in range(width):
+                    self.put(x + column, y, marks.top, style)
+                return
             for column in range(width):
-                self.put(x + column, y, marks.top, style)
-            return
-        for column in range(width):
-            if width == 1:
-                top, bottom = marks.top, marks.bottom
-            elif column == 0:
-                top, bottom = marks.top_left, marks.bottom_left
-            elif column == width - 1:
-                top, bottom = marks.top_right, marks.bottom_right
-            else:
-                top, bottom = marks.top, marks.bottom
-            self.put(x + column, y, top, style)
-            self.put(x + column, y + height - 1, bottom, style)
-        for row in range(1, height - 1):
-            self.put(x, y + row, marks.left, style)
-            if width > 1:
-                self.put(x + width - 1, y + row, marks.right, style)
+                if width == 1:
+                    top, bottom = marks.top, marks.bottom
+                elif column == 0:
+                    top, bottom = marks.top_left, marks.bottom_left
+                elif column == width - 1:
+                    top, bottom = marks.top_right, marks.bottom_right
+                else:
+                    top, bottom = marks.top, marks.bottom
+                self.put(x + column, y, top, style)
+                self.put(x + column, y + height - 1, bottom, style)
+            for row in range(1, height - 1):
+                self.put(x, y + row, marks.left, style)
+                if width > 1:
+                    self.put(x + width - 1, y + row, marks.right, style)
 
     def blit(self, other: DrawingCanvas, x: int, y: int) -> None:
         """Copy another canvas with its top-left corner at ``(x, y)``."""
         source = (
             [list(row) for row in other._cells] if other is self else other._cells
         )
-        for source_y, row in enumerate(source):
-            for source_x, cell in enumerate(row):
-                if cell.char:
-                    self.put(x + source_x, y + source_y, cell.char, cell.style)
+        with self._batch():
+            for source_y, row in enumerate(source):
+                for source_x, cell in enumerate(row):
+                    if cell.char:
+                        self.put(x + source_x, y + source_y, cell.char, cell.style)
 
     # -- value-space plotting ----------------------------------------------
 
@@ -283,25 +309,26 @@ class DrawingCanvas:
             ):
                 raise ValueError("y_domain must be finite with low <= high")
         ink = style or NONE
-        for value_x, value_y in projected:
-            column = (
-                0
-                if max_x == min_x
-                else round((value_x - min_x) * (columns - 1) / (max_x - min_x))
-            )
-            row = (
-                rows - 1
-                if max_y == min_y
-                else round((max_y - value_y) * (rows - 1) / (max_y - min_y))
-            )
-            if mode == "cell":
-                self.put(column, row, self.glyphs.bar_full, ink)
-            elif mode == "half":
-                self._mark_half(column, row // 2, row % 2 == 0, ink)
-            else:
-                self._mark_braille(
-                    column // 2, row // 4, column % 2, row % 4, ink
+        with self._batch():
+            for value_x, value_y in projected:
+                column = (
+                    0
+                    if max_x == min_x
+                    else round((value_x - min_x) * (columns - 1) / (max_x - min_x))
                 )
+                row = (
+                    rows - 1
+                    if max_y == min_y
+                    else round((max_y - value_y) * (rows - 1) / (max_y - min_y))
+                )
+                if mode == "cell":
+                    self.put(column, row, self.glyphs.bar_full, ink)
+                elif mode == "half":
+                    self._mark_half(column, row // 2, row % 2 == 0, ink)
+                else:
+                    self._mark_braille(
+                        column // 2, row // 4, column % 2, row % 4, ink
+                    )
 
     # -- grid internals -----------------------------------------------------
 
@@ -394,26 +421,7 @@ class DrawingCanvas:
         return LayoutBox(self, rect, rect, rect, version=self.node.version)
 
     def paint(self, box: LayoutBox, canvas: PaintTarget) -> None:
-        surface = self.surface()
-        for y, row in enumerate(surface.rows[: box.rect.height]):
-            x = box.rect.x
-            for segment in row.segments:
-                if x >= box.rect.right:
-                    break
-                if (
-                    segment.text.strip(" ")
-                    or segment.style != NONE
-                    or segment.link is not None
-                    or segment.action is not None
-                ):
-                    canvas.write(
-                        Pos(x=x, y=box.rect.y + y),
-                        segment.text,
-                        segment.style,
-                        link=segment.link,
-                        action=segment.action,
-                    )
-                x += segment.width
+        Renderer.blit(self.surface(), box.rect, canvas)
 
     def hit_test(self, box: LayoutBox, pos: Pos) -> Hit | None:
         return None

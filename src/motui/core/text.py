@@ -6,6 +6,7 @@ one break rule."""
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterator
 from enum import Enum
 from functools import lru_cache
@@ -44,6 +45,11 @@ TAB_WIDTH = 1
 
 #: Truncation marker; occupies exactly one column.
 ELLIPSIS = "…"
+
+#: Sequences whose code-point count can equal their display width while still
+#: forming one wider grapheme cluster.
+_NON_SINGLE_WIDTH_RE = re.compile("[\u200d\ufe00-\ufe0f\U0001f3fb-\U0001f3ff]")
+_REGIONAL_PAIR_RE = re.compile("[\U0001f1e6-\U0001f1ff]{2}")
 
 
 def normalize_tabs(text: str) -> str:
@@ -230,10 +236,17 @@ def is_single_width_text(text: str) -> bool:
     """Whether every code point in ``text`` occupies exactly one display cell.
 
     This is a fast path for ASCII and width-safe structural glyph runs.  It is
-    false for combining sequences, ZWJ clusters, and wide glyphs, so callers
-    must fall back to :func:`cell_spans` when it returns ``False``.
+    false for combining sequences, ZWJ clusters, regional-indicator pairs,
+    emoji modifiers, variation selectors and wide glyphs, so callers must fall
+    back to :func:`cell_spans` when it returns ``False``.
     """
-    return wcswidth(text) == len(text)
+    if wcswidth(text) != len(text):
+        return False
+    if text.isascii():
+        return True
+    if _NON_SINGLE_WIDTH_RE.search(text) or _REGIONAL_PAIR_RE.search(text):
+        return False
+    return all(_wcwidth(char) == 1 for char in text)
 
 
 @lru_cache(maxsize=4096)
@@ -345,6 +358,8 @@ def fit_text(text: str, budget: int) -> str:
         return ""
     if visible_width(text) <= budget:
         return text
+    if text.isascii() and text.isprintable():
+        return text[:budget]
     used = 0
     cut = 0
     for ch in text:

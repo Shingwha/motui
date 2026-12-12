@@ -43,11 +43,6 @@ def _hard_wrap(line: str, width: int) -> list[str]:
             rows.append(line[start:cell_start])
             start = cell_start
             used = 0
-        if cell_width > width and used:
-            rows.append(line[start:cell_start])
-            start = cell_start
-            used = 0
-        used += cell_width
         if cell_width > width:
             rows.append(line[start:cell_end])
             start = cell_end
@@ -86,7 +81,7 @@ class Text:
         self.theme = theme or DEFAULT_THEME
         self.wrap = wrap
         self.node = Node()
-        self.text.subscribe(lambda _value: self.node.mark_dirty())
+        self.node.bind(self.text)
 
     @property
     def natural_width(self) -> int:

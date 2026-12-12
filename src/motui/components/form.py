@@ -88,8 +88,8 @@ class Form:
         self.theme = (theme or DEFAULT_THEME).resolve(styles)
         self.glyphs = glyphs or GLYPHS
         self.node = Node()
-        self.model.index.subscribe(lambda _value: self.node.mark_dirty())
-        self.model.errors.subscribe(lambda _value: self.node.mark_dirty())
+        self.node.bind(self.model.index)
+        self.node.bind(self.model.errors)
 
     def _fields(self) -> tuple[Field, ...]:
         return self.model.fields

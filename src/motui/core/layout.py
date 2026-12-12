@@ -91,4 +91,6 @@ class Measurement:
         if constraints.max_height is not None:
             height = min(height, constraints.max_height)
         height = max(constraints.min_height, height)
+        if width == self.width and height == self.height:
+            return self
         return Measurement(width=width, height=height)

@@ -94,6 +94,18 @@ def test_terminal_painter_writes_only_changed_rows() -> None:
     assert len(screen.output) > first_size
 
 
+def test_terminal_painter_refreshes_action_only_row_metadata() -> None:
+    from motui.render import Line, Segment, Surface
+
+    screen = HeadlessScreen(10, 1)
+    painter = TerminalPainter(screen, sync=False)
+    painter.paint(Surface.of([Line([Segment("a", action="old")])], 10))
+    output_size = len(screen.output)
+    painter.paint(Surface.of([Line([Segment("a", action="new")])], 10))
+    assert painter.rows[0].segments[0].action == "new"
+    assert len(screen.output) == output_size
+
+
 def test_styled_line_emits_sgr_and_osc8() -> None:
     from motui.core import Style
     from motui.render import Line, Segment

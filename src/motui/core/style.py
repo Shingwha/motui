@@ -110,17 +110,43 @@ class Style:
                 _validate_color_value(value)
 
     def merge(self, other: Style) -> Style:
-        """Return ``other`` layered over this style."""
-        return Style(
-            fg=other.fg if other.fg is not None else self.fg,
-            bg=other.bg if other.bg is not None else self.bg,
-            bold=self.bold or other.bold,
-            dim=self.dim or other.dim,
-            italic=self.italic or other.italic,
-            underline=self.underline or other.underline,
-            reverse=self.reverse or other.reverse,
-            strike=self.strike or other.strike,
+        """Return ``other`` layered over this style.
+
+        Merging is on every painted run, so the two identity cases avoid both
+        validation and allocation for the overwhelmingly common transparent or
+        empty overlay styles.
+        """
+        if other is NONE or (
+            other.fg is None
+            and other.bg is None
+            and not (
+                other.bold
+                or other.dim
+                or other.italic
+                or other.underline
+                or other.reverse
+                or other.strike
+            )
+        ):
+            return self
+        if self is NONE:
+            return other
+        # Both inputs are already validated frozen values, so the merged value
+        # is valid by construction.  Skip re-running colour validation here.
+        merged = object.__new__(Style)
+        object.__setattr__(
+            merged, "fg", other.fg if other.fg is not None else self.fg
         )
+        object.__setattr__(
+            merged, "bg", other.bg if other.bg is not None else self.bg
+        )
+        object.__setattr__(merged, "bold", self.bold or other.bold)
+        object.__setattr__(merged, "dim", self.dim or other.dim)
+        object.__setattr__(merged, "italic", self.italic or other.italic)
+        object.__setattr__(merged, "underline", self.underline or other.underline)
+        object.__setattr__(merged, "reverse", self.reverse or other.reverse)
+        object.__setattr__(merged, "strike", self.strike or other.strike)
+        return merged
 
 
 

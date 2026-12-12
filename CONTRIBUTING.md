@@ -43,7 +43,7 @@ src/motui/
 tests/
   core/ state/ scene/ render/ interaction/ runtime/ components/ content/
   test_public_api.py, test_api.py, test_packaging.py, test_testing.py
-  golden/semantic/  Signal Lab cell-grid snapshots
+  golden/semantic/  LIFE ENGINE laboratory cell-grid snapshot
 demo/               separate motui-demo distribution
 tools/              API, semantic, benchmark, growth, and wheel-smoke tools
 docs/               architecture and contract, components, migration, ADRs
@@ -70,15 +70,14 @@ uv run python tools/growth.py
 uv build
 uv build --project demo
 uv run python tools/smoke_demo.py
-uv run --project demo python -m motui_demo --list
-uv run --project demo python -m motui_demo --pages
+uv run --project demo python -m motui_demo --headless
 ```
 
 | Gate | Protects |
 |---|---|
 | `pytest` | behavior, public API, packaging, and import graph |
 | `semantic.py --check` | the cell grid users actually see |
-| `framebench.py` | scene, dashboard, table, overlay, replay, and render-hash workloads |
+| `framebench.py` | LIFE ENGINE editor/simulation, table, overlay, replay, and render-hash workloads |
 | `api.py --check` | exported names and selected method signatures |
 | `growth.py` | defaulted value fields remain additive |
 | `ruff` / `pyright` | style, imports, and types |
@@ -136,19 +135,20 @@ release: publish MotUI 3.0.0
 Optional parsers and drawing surfaces belong in `motui.content`; thin presets
 belong in `motui.components`.
 
-## Adding a demo scene
+## Changing the demo
 
-The external demo registry is `demo/src/motui_demo/showcase.py`. A scene must
-be deterministic, import only public MotUI namespaces, and render bounded
-frames at both 80×24 and 100×30.
+The external demo is LIFE ENGINE. Its simulation model, JSON storage, cached
+square-cell view, theme and editor live under `demo/src/motui_demo`. Changes must
+remain deterministic, import only public MotUI namespaces, and render bounded
+frames at 100×30, 120×40 and 160×50.
 
 ```bash
 uv run python tools/semantic.py --update
-uv run --project demo python -m motui_demo --pages
+uv run --project demo python -m motui_demo --headless
 ```
 
-Do not invent a second rendering path: page dumps, headless frames, tests, and
-semantic goldens share the same public application pipeline.
+Do not invent a second rendering path: headless frames, tests, and semantic
+goldens share the same public application pipeline.
 
 ## Versioning
 

@@ -281,7 +281,7 @@ class ProgressBar:
         self.theme = (theme or DEFAULT_THEME).resolve(styles)
         self.glyphs = glyphs or GLYPHS
         self.node = Node()
-        self.state.subscribe(lambda _value: self.node.mark_dirty())
+        self.node.bind(self.state, measure=False, arrange=False)
 
     def measure(self, constraints: Constraints) -> Measurement:
         return Measurement(
@@ -343,7 +343,7 @@ class Spinner:
         self.index = State(0)
         self.theme = (theme or DEFAULT_THEME).resolve(styles)
         self.node = Node()
-        self.index.subscribe(lambda _value: self.node.mark_dirty())
+        self.node.bind(self.index, measure=False, arrange=False)
 
     def advance(self) -> None:
         self.index.set((self.index.get() + 1) % len(self.frames))

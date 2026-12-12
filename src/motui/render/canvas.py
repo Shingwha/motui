@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable
 from typing import TYPE_CHECKING, Protocol
 
@@ -13,6 +14,8 @@ if TYPE_CHECKING:
     from ..scene import LayoutBox, LayoutTree, PaintTarget, Scene
 
 __all__ = ["Canvas", "OverlayPainter", "Painter", "Renderer"]
+
+_OPAQUE_SPAN_RE = re.compile(r"[^ ]+")
 
 
 class OverlayPainter(Protocol):
@@ -27,25 +30,40 @@ def _materialize_row(
     links: list[str | None],
     actions: list[str | None],
     base_style: Style = NONE,
+    style_cache: dict[int, Style] | None = None,
 ) -> Line:
     segments: list[Segment] = []
-    run_text: list[str] = []
+    run_start = 0
     run_style = NONE
     run_link: str | None = None
     run_action: str | None = None
     has_run = False
-    for char, style, link, action in zip(chars, styles, links, actions, strict=True):
-        if not char:
-            if has_run and run_text:
-                segments.append(
-                    Segment(
-                        "".join(run_text),
-                        base_style.merge(run_style),
-                        run_link,
-                        run_action,
-                    )
+
+    def flush(start: int, end: int) -> None:
+        if end > start:
+            if style_cache is None:
+                merged = base_style.merge(run_style)
+            else:
+                key = id(run_style)
+                merged = style_cache.get(key)
+                if merged is None:
+                    merged = base_style.merge(run_style)
+                    style_cache[key] = merged
+            segments.append(
+                Segment._from_sanitized(  # pyright: ignore[reportPrivateUsage]
+                    "".join(chars[start:end]),
+                    merged,
+                    run_link,
+                    run_action,
                 )
-            run_text = []
+            )
+
+    for index, (char, style, link, action) in enumerate(
+        zip(chars, styles, links, actions, strict=True)
+    ):
+        if not char:
+            if has_run:
+                flush(run_start, index)
             has_run = False
             continue
         if (
@@ -54,27 +72,19 @@ def _materialize_row(
             and link == run_link
             and action == run_action
         ):
-            run_text.append(char)
-        else:
-            if has_run and run_text:
-                segments.append(
-                    Segment(
-                        "".join(run_text),
-                        base_style.merge(run_style),
-                        run_link,
-                        run_action,
-                    )
-                )
-            run_style = style
-            run_link = link
-            run_action = action
-            run_text = [char]
-            has_run = True
-    if has_run and run_text:
-        segments.append(
-            Segment("".join(run_text), base_style.merge(run_style), run_link, run_action)
-        )
-    return Line(segments) if segments else Line.filled(len(chars), base_style)
+            continue
+        if has_run:
+            flush(run_start, index)
+        run_start = index
+        run_style = style
+        run_link = link
+        run_action = action
+        has_run = True
+    if has_run:
+        flush(run_start, len(chars))
+    return Line._from_known_width(segments, len(chars)) if segments else Line.filled(  # pyright: ignore[reportPrivateUsage]
+        len(chars), base_style
+    )
 
 
 class Canvas:
@@ -99,10 +109,13 @@ class Canvas:
 
     def clip(self, rect: Rect) -> Canvas:
         """Return a view with a narrower clip and the same buffer."""
+        clipped = self.clip_rect.intersect(rect)
+        if clipped == self.clip_rect:
+            return self
         view = object.__new__(Canvas)
         view.width = self.width
         view.height = self.height
-        view.clip_rect = self.clip_rect.intersect(rect)
+        view.clip_rect = clipped
         view._chars = self._chars
         view._styles = self._styles
         view._links = self._links
@@ -120,9 +133,19 @@ class Canvas:
         action: str | None = None,
     ) -> None:
         """Write text at ``pos``, dropping glyphs that cross the clip."""
+        self._write_sanitized(pos, sanitize_text(text), style, link=link, action=action)
+
+    def _write_sanitized(
+        self,
+        pos: Pos,
+        text: str,
+        style: Style | None = None,
+        *,
+        link: str | None = None,
+        action: str | None = None,
+    ) -> None:
+        """Write trusted text; immutable surfaces have already passed the gate."""
         style = style or NONE
-        # Sanitize once per write, not per cell.
-        text = sanitize_text(text)
         x, y = pos.x, pos.y
         if y < self.clip_rect.y or y >= self.clip_rect.bottom:
             return
@@ -131,6 +154,24 @@ class Canvas:
         links = self._links[y]
         actions = self._actions[y]
         left, right = self.clip_rect.x, self.clip_rect.right
+
+        if text.isascii() or is_single_width_text(text):
+            start = max(x, left)
+            end = min(x + len(text), right)
+            if start >= end:
+                return
+            overwritten = chars[start:end]
+            if not any(
+                char == ""
+                or (not char.isascii() and visible_width(char) > 1)
+                for char in overwritten
+            ):
+                source = text[start - x : end - x]
+                chars[start:end] = source
+                styles[start:end] = [style] * (end - start)
+                links[start:end] = [link] * (end - start)
+                actions[start:end] = [action] * (end - start)
+                return
 
         def erase(column: int) -> None:
             chars[column] = " "
@@ -253,6 +294,7 @@ class Canvas:
 
     def surface(self) -> Surface:
         """Materialize the buffer as an immutable surface."""
+        style_cache: dict[int, Style] = {}
         lines = [
             _materialize_row(
                 self._chars[y],
@@ -260,6 +302,7 @@ class Canvas:
                 self._links[y],
                 self._actions[y],
                 self._base_style,
+                style_cache,
             )
             for y in range(self.height)
         ]
@@ -309,6 +352,96 @@ class Renderer:
     def _paint(self, box: LayoutBox, canvas: Canvas) -> None:
         """Backward-compatible internal alias for :meth:`paint_tree`."""
         self.paint_tree(box, canvas)
+
+    @staticmethod
+    def blit(
+        surface: Surface,
+        rect: Rect,
+        canvas: PaintTarget,
+        *,
+        skip_transparent: bool = True,
+    ) -> None:
+        """Copy an immutable surface into ``rect`` using the shared row model.
+
+        Content components keep their own cached surfaces; this method owns the
+        single clipping/segment-writing rule so those components do not each
+        carry a subtly different paint loop.
+        """
+        if rect.width <= 0 or rect.height <= 0:
+            return
+        target = canvas.clip(rect)
+        write = (
+            target._write_sanitized  # pyright: ignore[reportPrivateUsage]
+            if isinstance(target, Canvas)
+            else target.write
+        )
+        for y, row in enumerate(surface.rows[: rect.height]):
+            x = rect.x
+            for segment in row.segments:
+                if x >= rect.right:
+                    break
+                if not skip_transparent or (
+                    segment.text.strip(" ")
+                    or segment.style != NONE
+                    or segment.link is not None
+                    or segment.action is not None
+                ):
+                    if (
+                        skip_transparent
+                        and segment.style == NONE
+                        and segment.link is None
+                        and segment.action is None
+                        and " " in segment.text
+                    ):
+                        if segment.text.isascii():
+                            for match in _OPAQUE_SPAN_RE.finditer(segment.text):
+                                write(
+                                    Pos(x=x + match.start(), y=rect.y + y),
+                                    match.group(),
+                                    segment.style,
+                                    link=segment.link,
+                                    action=segment.action,
+                                )
+                        else:
+                            used = 0
+                            run_start: int | None = None
+                            run_end = 0
+                            run_x = x
+                            for start, end, width in cell_spans(segment.text):
+                                cluster = segment.text[start:end]
+                                if cluster == " ":
+                                    if run_start is not None:
+                                        write(
+                                            Pos(x=run_x, y=rect.y + y),
+                                            segment.text[run_start:run_end],
+                                            segment.style,
+                                            link=segment.link,
+                                            action=segment.action,
+                                        )
+                                        run_start = None
+                                else:
+                                    if run_start is None:
+                                        run_start = start
+                                        run_x = x + used
+                                    run_end = end
+                                used += width
+                            if run_start is not None:
+                                write(
+                                    Pos(x=run_x, y=rect.y + y),
+                                    segment.text[run_start:run_end],
+                                    segment.style,
+                                    link=segment.link,
+                                    action=segment.action,
+                                )
+                    else:
+                        write(
+                            Pos(x=x, y=rect.y + y),
+                            segment.text,
+                            segment.style,
+                            link=segment.link,
+                            action=segment.action,
+                        )
+                x += segment.width
 
 
 class Painter:

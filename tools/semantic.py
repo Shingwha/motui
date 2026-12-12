@@ -1,4 +1,4 @@
-"""Semantic golden frames for the external MotUI 3 Signal Lab demo."""
+"""Semantic golden frame for the LIFE ENGINE demo."""
 
 from __future__ import annotations
 
@@ -11,8 +11,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "demo" / "src"))
 
-from motui_demo.registry import SPEC_BY_NAME  # noqa: E402
-from motui_demo.showcase import SCENES, Showcase  # noqa: E402
+from motui_demo.app import LifeEngineApp  # noqa: E402
 
 from motui.render import Cell  # noqa: E402
 from motui.runtime import Application, HeadlessScreen, TerminalOptions  # noqa: E402
@@ -22,6 +21,7 @@ from motui.testing import Emulator  # noqa: E402
 WIDTH = 100
 HEIGHT = 30
 GOLDEN = ROOT / "tests" / "golden" / "semantic"
+SCENES = ("life-engine",)
 
 
 def scene_name(name: str) -> str:
@@ -34,17 +34,16 @@ def frame(
     height: int = HEIGHT,
     phase: int | None = None,
 ) -> Emulator:
+    if name != "life-engine":
+        raise ValueError(f"unknown LIFE ENGINE scene {name!r}")
     screen = HeadlessScreen(width, height)
-    spec = SPEC_BY_NAME[name]
-    showcase = Showcase(
-        name,
-        phase=spec.preview_phase if phase is None else phase,
-    )
+    editor = LifeEngineApp(autoplay=False)
+    if phase:
+        editor.advance(phase)
     app = Application(
-        showcase,
+        editor,
         terminal=TerminalOptions(screen=screen, sync=False),
     )
-    showcase.attach(app)
     app.render_now(width, height)
     emulator = Emulator(width, height)
     emulator.feed(screen.output)
@@ -113,13 +112,17 @@ def check(directory: Path | None = None) -> list[str]:
 def update(directory: Path | None = None) -> None:
     where = GOLDEN if directory is None else directory
     where.mkdir(parents=True, exist_ok=True)
+    expected = {scene_name(name) for name in SCENES}
+    for path in where.glob("*.txt"):
+        if path.name not in expected:
+            path.unlink()
     for name in SCENES:
         path = where / scene_name(name)
         with path.open("w", encoding="utf-8", newline="\n") as sink:
             sink.write(snapshot(name))
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", default=True)
@@ -128,7 +131,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.update:
         update(args.snapshot)
-        print(f"semantic: recorded {len(SCENES)} scenes into {args.snapshot}")
+        print(f"semantic: recorded {len(SCENES)} scene into {args.snapshot}")
         return 0
     problems = check(args.snapshot)
     for problem in problems:
@@ -136,7 +139,7 @@ def main(argv: list[str] | None = None) -> int:
     if problems:
         print(f"semantic: {len(problems)} problem(s) -- re-record with --update if intended")
         return 1
-    print(f"semantic: {len(SCENES)} scenes match")
+    print(f"semantic: {len(SCENES)} scene matches")
     return 0
 
 

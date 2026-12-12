@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Mapping, Sequence
+from functools import lru_cache
 from typing import Protocol, runtime_checkable
 
 from ..core import (
@@ -402,15 +403,15 @@ class RegexHighlighter:
         return out
 
 
-_default_instance: RegexHighlighter | None = None
+@lru_cache(maxsize=8)
+def default_engine_for_theme(theme: Theme) -> RegexHighlighter:
+    """Return a shared built-in engine without extending the curated facade."""
+    return RegexHighlighter(theme=theme)
 
 
 def default_highlighter() -> RegexHighlighter:
     """Return the shared default-theme highlighter."""
-    global _default_instance
-    if _default_instance is None:
-        _default_instance = RegexHighlighter()
-    return _default_instance
+    return default_engine_for_theme(DEFAULT_THEME)
 
 
 def highlight(
@@ -425,7 +426,7 @@ def highlight(
         return highlighter.highlight(code, lang)
     if theme is None:
         return default_highlighter().highlight(code, lang)
-    return RegexHighlighter(theme=theme).highlight(code, lang)
+    return default_engine_for_theme(theme).highlight(code, lang)
 
 
 def _wrap_mode(value: WrapMode | str) -> WrapMode:
@@ -453,8 +454,6 @@ class Code:
         self._highlighter = highlighter
         self._on_action = on_action
         self._theme = theme
-        self._default_engine: RegexHighlighter | None = None
-        self._default_theme: Theme | None = None
         self._retained_rows: tuple[Line, ...] = ()
         self._retained_width = 0
         self._rows_key: tuple[object, ...] | None = None
@@ -526,11 +525,7 @@ class Code:
     def _engine(self) -> Highlighter:
         if self._highlighter is not None:
             return self._highlighter
-        theme = self._theme_value()
-        if self._default_engine is None or self._default_theme != theme:
-            self._default_engine = RegexHighlighter(theme=theme)
-            self._default_theme = theme
-        return self._default_engine
+        return default_engine_for_theme(self._theme_value())
 
     def _rows(self, width: int) -> tuple[Line, ...]:
         theme = self._theme_value()
