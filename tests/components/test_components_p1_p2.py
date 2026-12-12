@@ -125,17 +125,24 @@ def test_table_widths_retained_click_wrap_and_sort_cycle() -> None:
     rows = [("a", "one two three"), ("b", "four"), ("c", "five")]
     columns = [
         ColumnSpec("name", width=4, sort_key=lambda row: row[0]),
-        ColumnSpec("value", intrinsic=True, min_width=3, max_width=7, wrap=True),
+        ColumnSpec(
+            "value",
+            intrinsic=True,
+            min_width=3,
+            max_width=7,
+            wrap=True,
+            accessor=lambda row: row[1],
+        ),
     ]
     model = TableModel(rows)
     table = TableView(model, columns, max_rows=2)
-    tree = Scene(table).layout(Rect(width=14, height=5))
+    tree = Scene(table).layout(Rect(width=14, height=7))
     assert table.content_width == 12
     assert table.natural_width >= visible_width("one two three")
     table.select(2)
-    Renderer().render(tree, 14, 5)
+    Renderer().render(tree, 14, 7)
     start, _stop = table._visible_range(tree.root.rect)
-    assert table.on_click(Pos(x=1, y=2)) is True
+    assert table.on_click(Pos(x=1, y=3)) is True
     assert model.selected.get() == model.id_at(start)
     # Header cycles ascending -> descending -> clear.
     assert table.on_click(Pos(x=1, y=1)) is True

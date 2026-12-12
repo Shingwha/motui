@@ -36,8 +36,8 @@ def test_table_has_default_four_sided_border_and_sorts() -> None:
     table = TableView(model, columns)
     tree = Scene(table).layout(Rect(width=20, height=4))
     surface = Renderer().render(tree, 20, 4)
-    assert surface.rows[0].text.startswith("┌") and surface.rows[0].text.endswith("┐")
-    assert surface.rows[-1].text.startswith("└") and surface.rows[-1].text.endswith("┘")
+    assert surface.rows[0].text.startswith("┌") and surface.rows[0].text.rstrip().endswith("┐")
+    assert surface.rows[-1].text.startswith("└") and surface.rows[-1].text.rstrip().endswith("┘")
     assert model.sort_by(0, columns) is True
     assert model.rows.get()[0][0] == "a"
 

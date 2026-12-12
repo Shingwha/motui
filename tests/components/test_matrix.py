@@ -46,9 +46,9 @@ def test_table_selection_and_marks_follow_stable_row_ids() -> None:
     model.marked.set(frozenset({"a"}))
     assert model.row_at(model.index_of("b")) == ("b", 2)
     view = TableView(model, columns)
-    surface = Renderer().render(Scene(view).layout(Rect(width=20, height=4)), 20, 4)
-    assert "b" in surface.rows[2].text
-    assert "('b'," not in surface.rows[2].text
+    surface = Renderer().render(Scene(view).layout(Rect(width=20, height=7)), 20, 7)
+    assert "b" in surface.rows[3].text
+    assert "('b'," not in surface.rows[3].text
 
 
 def test_scroll_model_clamps_to_extent_and_viewport() -> None:

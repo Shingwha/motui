@@ -38,7 +38,8 @@ def test_table_measure_fills_granted_width_but_reports_natural_content_width() -
     )
     measurement = table.measure(Constraints(max_width=30, max_height=10))
     assert measurement.width == 30
-    assert table.natural_width == 4 + len("long value") + 2 + 3
+    assert table.natural_width == (4 + 2) + (len("long value") + 2) + 2 + 1
+    assert table.natural_height == 5
     table.arrange(Rect(width=30, height=5), Constraints(max_width=30, max_height=5))
     assert table.content_width == 28
 

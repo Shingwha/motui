@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 from ..core import (
     DEFAULT_THEME,
@@ -31,6 +31,14 @@ __all__ = ["ColumnSpec", "Table", "TableModel", "TableView"]
 def _default_row_id(row: object) -> str:
     value = getattr(row, "id", None)
     return str(value) if value is not None else str(row)
+
+
+def _positional_cell(row: object, index: int) -> object:
+    """Read a convenience-constructor cell without changing explicit accessors."""
+    if isinstance(row, (tuple, list)):
+        cells = cast(Sequence[object], row)
+        return cells[index] if index < len(cells) else ""
+    return row if index == 0 else ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -174,6 +182,7 @@ class TableView[T]:
         self.glyphs = glyphs or GLYPHS
         self.node = Node()
         self._start: int | None = None
+        self._selection_armed = False
         self._rect = Rect(width=3, height=3)
         self._width_version = -1
         self._width_cache: dict[int, int] = {}
@@ -191,7 +200,7 @@ class TableView[T]:
 
     @property
     def content_width(self) -> int:
-        """The currently arranged inner width, including cell separators."""
+        """The currently arranged inner width, including padding and separators."""
         return max(0, self._rect.width - 2)
 
     def _text(self, spec: ColumnSpec[T], row: T) -> str:
@@ -227,25 +236,42 @@ class TableView[T]:
 
     @property
     def natural_width(self) -> int:
-        """Width needed by headers and cell content, including frame/separators."""
+        """Width needed by headers and cells, including padding and grid rules."""
         return (
-            sum(self._natural_column_width(spec) for spec in self.columns) + len(self.columns) + 3
+            sum(self._natural_column_width(spec) + 2 for spec in self.columns)
+            + len(self.columns)
+            + 1
         )
 
+    @property
+    def natural_height(self) -> int:
+        """Preferred grid height at natural widths, capped by ``max_rows``."""
+        return self._height_for_widths([self._natural_column_width(spec) for spec in self.columns])
+
+    def _height_for_widths(self, widths: Sequence[int], *, stop_at: int | None = None) -> int:
+        count = len(self._values())
+        if count:
+            count = min(count, self.max_rows) if self.max_rows is not None else count
+        if stop_at is not None and stop_at <= 0:
+            return 0
+        if not count:
+            return 4
+        if not any(spec.wrap for spec in self.columns):
+            return 2 * count + 3
+        height = 3
+        for index in range(count):
+            height += self._row_height(index, widths) + 1
+            if stop_at is not None and height >= stop_at:
+                break
+        return height
+
     def _inner_height(self, rect: Rect) -> int:
-        return max(0, rect.height - 3)
+        """Data lines available before the bottom rule."""
+        return max(0, rect.height - 4)
 
     def _visible_range(self, rect: Rect) -> tuple[int, int]:
-        count = len(self._values())
-        height = self._inner_height(rect)
-        if count <= height:
-            return 0, count
-        if self._start is not None:
-            start = max(0, min(self._start, max(0, count - height)))
-            return start, min(count, start + height)
-        selected = self.model.index_of(self.model.selected.get()) or 0
-        start = max(0, min(selected - height // 2, count - height))
-        return start, start + height
+        start, rows = self._visible_rows(rect)
+        return start, rows[-1][0] + 1 if rows else start
 
     def _row_texts(self, index: int, widths: Sequence[int]) -> list[list[str]]:
         row = self._values()[index]
@@ -256,31 +282,63 @@ class TableView[T]:
             columns.append(lines)
         return columns
 
-    def _visible_rows(self, rect: Rect) -> tuple[int, list[tuple[int, int, int]]]:
-        """Return the retained start and ``(index, offset, row_height)`` entries."""
-        widths = self._column_widths(max(0, rect.width - 2))
-        height = self._inner_height(rect)
-        start, _stop = self._visible_range(rect)
+    def _row_height(self, index: int, widths: Sequence[int]) -> int:
+        if not any(spec.wrap for spec in self.columns):
+            return 1
+        row = self._values()[index]
+        height = 1
+        for spec, width in zip(self.columns, widths, strict=True):
+            if spec.wrap and width > 0:
+                height = max(height, len(wrap_text(self._text(spec, row), width)))
+        return height
+
+    def _collect_visible_rows(
+        self, start: int, widths: Sequence[int], height: int
+    ) -> list[tuple[int, int, int]]:
         rows: list[tuple[int, int, int]] = []
         offset = 0
         for index in range(start, len(self._values())):
-            columns = self._row_texts(index, widths)
-            row_height = max((len(lines) for lines in columns), default=1)
-            rows.append((index, offset, row_height))
-            offset += row_height
             if offset >= height:
                 break
+            row_height = self._row_height(index, widths)
+            rows.append((index, offset, row_height))
+            offset += row_height + 1
+        return rows
+
+    def _visible_rows(self, rect: Rect) -> tuple[int, list[tuple[int, int, int]]]:
+        """Return the retained start and ``(index, offset, row_height)`` entries.
+
+        Offsets start at the first data line (``y=3``); the rule after each
+        record consumes one line but is not part of its hit area.
+        """
+        widths = self._column_widths(max(0, rect.width - 2))
+        height = self._inner_height(rect)
+        count = len(self._values())
+        if height <= 0 or count == 0:
+            return 0, []
+        selected = self.model.index_of(self.model.selected.get())
+        capacity = max(1, (height + 1) // 2)
+        if self._start is not None:
+            start = max(0, min(self._start, count - 1))
+        else:
+            start = max(0, min((selected or 0) - capacity // 2, max(0, count - capacity)))
+        rows = self._collect_visible_rows(start, widths, height)
+        if selected is not None and not any(index == selected for index, _offset, _height in rows):
+            start = max(0, selected - capacity // 2)
+            rows = self._collect_visible_rows(start, widths, height)
+            if not any(index == selected for index, _offset, _height in rows):
+                start = selected
+                rows = self._collect_visible_rows(start, widths, height)
         return start, rows
 
     def measure(self, constraints: Constraints) -> Measurement:
-        count = len(self._values())
-        height = min(count, self.max_rows) if self.max_rows is not None else count
-        width = constraints.max_width
+        widths = self._column_widths(max(0, constraints.max_width - 2))
+        height = self._height_for_widths(widths, stop_at=constraints.max_height)
         return Measurement(
-            width=width,
+            width=constraints.max_width,
             height=min(
-                height + 3,
-                constraints.max_height if constraints.max_height is not None else height + 3,
+                height,
+                constraints.max_height if constraints.max_height is not None else height,
             ),
         ).constrain(constraints)
 
@@ -294,14 +352,14 @@ class TableView[T]:
             return False
         count = len(self._values())
         target = max(0, min(index, count - 1)) if count else None
+        self._selection_armed = target is not None
         return self.model.selected.set(self.model.id_at(target) if target is not None else None)
 
     def select_id(self, row_id: str) -> bool:
-        return (
-            not self.disabled
-            and self.model.index_of(row_id) is not None
-            and self.model.selected.set(row_id)
-        )
+        if self.disabled or self.model.index_of(row_id) is None:
+            return False
+        self._selection_armed = True
+        return self.model.selected.set(row_id)
 
     def move(self, delta: int) -> bool:
         index = self.model.index_of(self.model.selected.get()) or 0
@@ -348,78 +406,76 @@ class TableView[T]:
         if self.disabled or self._rect.width < 3 or self._rect.height < 3:
             return False
         if pos.y == 1:
-            if pos.x < 1:
+            column = self._column_at(pos.x)
+            if column is None or self.columns[column].sort_key is None:
                 return False
-            widths = self._column_widths(self._rect.width - 2)
-            x = pos.x - 1
-            for column, width in enumerate(widths):
-                if x < 0:
-                    return False
-                if x < width:
-                    if self.columns[column].sort_key is None:
-                        return False
-                    if self.model.sort_column != column:
-                        self.model.sort_by(column, self.columns)
-                    elif not self.model.sort_reverse:
-                        self.model.sort_by(column, self.columns, reverse=True)
-                    else:
-                        self.model.clear_sort()
-                    self.node.mark_dirty()
-                    return True
-                x -= width + 1
+            if self.model.sort_column != column:
+                self.model.sort_by(column, self.columns)
+            elif not self.model.sort_reverse:
+                self.model.sort_by(column, self.columns, reverse=True)
+            else:
+                self.model.clear_sort()
+            self.node.mark_dirty()
+            return True
+        if pos.y < 3:
             return False
-        if pos.y < 2 or pos.y >= self._rect.height - 1:
+        y = pos.y - 3
+        if y >= self._inner_height(self._rect):
             return False
-        y = pos.y - 2
         _start, rows = self._visible_rows(self._rect)
         for index, offset, row_height in rows:
             if offset <= y < offset + row_height:
-                changed = self.select(index)
+                self.select(index)
                 self.hovered = index
-                return changed
+                return True
         return False
 
     def on_hover(self, pos: Pos) -> bool:
         hovered = None
-        if pos.y >= 2 and pos.y < self._rect.height - 1:
-            y = pos.y - 2
-            _start, rows = self._visible_rows(self._rect)
-            for index, offset, row_height in rows:
-                if offset <= y < offset + row_height:
-                    hovered = index
-                    break
+        if pos.y >= 3:
+            y = pos.y - 3
+            if y < self._inner_height(self._rect):
+                _start, rows = self._visible_rows(self._rect)
+                for index, offset, row_height in rows:
+                    if offset <= y < offset + row_height:
+                        hovered = index
+                        break
         if hovered != self.hovered:
             self.hovered = hovered
             self.node.mark_dirty(paint=True)
         return hovered is not None
 
+    def _column_at(self, x: int) -> int | None:
+        position = 1
+        for index, width in enumerate(self._column_widths(max(0, self._rect.width - 2))):
+            cell_width = width + 2
+            if position <= x < position + cell_width:
+                return index
+            position += cell_width + 1
+        return None
+
     def _column_widths(self, total: int) -> list[int]:
         count = len(self.columns)
-        if total <= count - 1:
-            return [0] * count
-        available = total - count + 1
         widths = [self._natural_column_width(spec) for spec in self.columns]
-        for index, spec in enumerate(self.columns):
-            if spec.max_width is not None:
-                widths[index] = min(widths[index], spec.max_width)
-            widths[index] = max(spec.min_width, widths[index])
-        flexible = [i for i, spec in enumerate(self.columns) if spec.width is None]
-        if not flexible:
-            flexible = list(range(count))
-        while sum(widths) > available and any(width > 1 for width in widths):
-            for index in flexible:
-                if sum(widths) <= available:
-                    break
-                if widths[index] > 1:
-                    widths[index] -= 1
-        remaining = max(0, available - sum(widths))
-        for index in flexible:
-            if remaining <= 0:
+        available = max(0, total - 3 * count + 1)
+        if sum(widths) <= available:
+            return widths
+        floors = [max(0, spec.min_width) for spec in self.columns]
+        if sum(floors) >= available:
+            return floors
+        natural_total = sum(widths)
+        widths = [
+            max(floor, width * available // natural_total)
+            for width, floor in zip(widths, floors, strict=True)
+        ]
+        excess = sum(widths) - available
+        while excess > 0:
+            candidates = [index for index, width in enumerate(widths) if width > floors[index]]
+            if not candidates:
                 break
-            cap = self.columns[index].max_width or available
-            extra = min(remaining, max(0, cap - widths[index]))
-            widths[index] += extra
-            remaining -= extra
+            widest = max(candidates, key=widths.__getitem__)
+            widths[widest] -= 1
+            excess -= 1
         return widths
 
     def _header(self, spec: ColumnSpec[T], index: int, width: int) -> str:
@@ -427,6 +483,10 @@ class TableView[T]:
         if self.model.sort_column == index:
             title += self.glyphs.more_down if self.model.sort_reverse else self.glyphs.more_up
         return self._fit(title, width, spec.align)
+
+    @staticmethod
+    def _rule(widths: Sequence[int], left: str, tee: str, right: str, line: str) -> str:
+        return left + tee.join(line * (width + 2) for width in widths) + right
 
     @staticmethod
     def _fit(text: str, width: int, align: str, overflow: str = "clip") -> str:
@@ -454,60 +514,86 @@ class TableView[T]:
             return
         border = self.glyphs.grid
         style = self.theme.borders.grid
-        top = border.top_left + border.top * (rect.width - 2) + border.top_right
-        bottom = border.bottom_left + border.bottom * (rect.width - 2) + border.bottom_right
-        canvas.write(Pos(x=rect.x, y=rect.y), top, style)
-        canvas.write(Pos(x=rect.x, y=rect.bottom - 1), bottom, style)
-
-        inner_width = max(0, rect.width - 2)
-        widths = self._column_widths(inner_width)
-        header = (
-            border.left
-            + border.left.join(
-                self._header(spec, index, width)
-                for index, (spec, width) in enumerate(zip(self.columns, widths, strict=True))
-            )
-            + border.right
+        widths = self._column_widths(max(0, rect.width - 2))
+        grid_width = sum(width + 2 for width in widths) + len(widths) + 1
+        top = self._rule(widths, border.top_left, border.top_tee, border.top_right, border.top)
+        header_rule = self._rule(
+            widths, border.middle_left, border.cross, border.middle_right, border.middle
         )
-        canvas.write(Pos(x=rect.x, y=rect.y + 1), header, self.theme.text.muted)
+        canvas.write(Pos(x=rect.x, y=rect.y), top, style)
+        canvas.write(Pos(x=rect.x, y=rect.y + 2), header_rule, style)
+
+        header_y = rect.y + 1
+        header_base = self.theme.rows.base
+        header_style = header_base.merge(self.theme.text.muted)
+        canvas.fill(Rect(x=rect.x, y=header_y, width=grid_width, height=1), header_base)
+        canvas.write(Pos(x=rect.x, y=header_y), border.left, style)
+        x = rect.x + 1
+        for index, (spec, width) in enumerate(zip(self.columns, widths, strict=True)):
+            canvas.write(
+                Pos(x=x, y=header_y), " " + self._header(spec, index, width) + " ", header_style
+            )
+            x += width + 2
+            canvas.write(
+                Pos(x=x, y=header_y),
+                border.right if index == len(widths) - 1 else border.left,
+                style,
+            )
+            x += 1
 
         start, rows = self._visible_rows(rect)
         self._start = start
         selected_id = self.model.selected.get()
-        painted_rows = 0
+        marked = self.model.marked.get()
+        data_height = self._inner_height(rect)
+        count = len(self._values())
         for index, offset, row_height in rows:
-            y = rect.y + 2 + offset
             columns = self._row_texts(index, widths)
-            row_style = self.theme.text.base.merge(
-                self.theme.rows.band(
-                    active=self.model.id_at(index) == selected_id and self.focused,
-                    selected=self.model.id_at(index) == selected_id,
-                    hovered=index == self.hovered,
-                    marked=self.model.id_at(index) in self.model.marked.get(),
-                )
+            row_id = self.model.id_at(index)
+            band = self.theme.rows.band(
+                active=row_id == selected_id and self.focused,
+                selected=row_id == selected_id and self._selection_armed,
+                hovered=index == self.hovered,
+                marked=row_id in marked,
             )
-            for line in range(min(row_height, self._inner_height(rect) - offset)):
-                cells = [
-                    self._fit(
+            row_style = band.merge(self.theme.text.base)
+            for line in range(min(row_height, data_height - offset)):
+                y = rect.y + 3 + offset + line
+                canvas.fill(Rect(x=rect.x, y=y, width=grid_width, height=1), band)
+                canvas.write(Pos(x=rect.x, y=y), border.left, style)
+                x = rect.x + 1
+                for column, (spec, lines, width) in enumerate(
+                    zip(self.columns, columns, widths, strict=True)
+                ):
+                    text = self._fit(
                         lines[line] if line < len(lines) else "",
                         width,
                         spec.align,
                         spec.overflow,
                     )
-                    for spec, lines, width in zip(self.columns, columns, widths, strict=True)
-                ]
-                text = border.left + border.left.join(cells) + border.right
-                canvas.write(Pos(x=rect.x, y=y + line), text, row_style)
-                painted_rows += 1
-        for row in range(painted_rows, self._inner_height(rect)):
-            y = rect.y + 2 + row
-            canvas.write(Pos(x=rect.x, y=y), border.left, style)
-            canvas.write(
-                Pos(x=rect.x + 1, y=y),
-                " " * max(0, rect.width - 2),
-                self.theme.text.base,
+                    canvas.write(Pos(x=x, y=y), " " + text + " ", row_style)
+                    x += width + 2
+                    canvas.write(
+                        Pos(x=x, y=y),
+                        border.right if column == len(widths) - 1 else border.left,
+                        style,
+                    )
+                    x += 1
+            rule_y = rect.y + 3 + offset + row_height
+            if index < count - 1 and rule_y < rect.bottom - 1:
+                canvas.write(Pos(x=rect.x, y=rule_y), header_rule, style)
+        if rect.height >= 4:
+            bottom_y = rect.bottom - 1
+            if rows:
+                last_index, last_offset, last_height = rows[-1]
+                if last_index == count - 1 and last_offset + last_height <= data_height:
+                    bottom_y = rect.y + 3 + last_offset + last_height
+            elif count == 0:
+                bottom_y = rect.y + 3
+            bottom = self._rule(
+                widths, border.bottom_left, border.bottom_tee, border.bottom_right, border.bottom
             )
-            canvas.write(Pos(x=rect.right - 1, y=y), border.right, style)
+            canvas.write(Pos(x=rect.x, y=bottom_y), bottom, style)
 
     def hit_test(self, box: LayoutBox, pos: Pos) -> Hit | None:
         return Hit(self, box, pos) if box.rect.contains(pos) else None
@@ -531,7 +617,10 @@ class Table[T](TableView[T]):
     ) -> None:
         if columns is None:
             labels = tuple(headers) if headers is not None else ("value",)
-            columns = tuple(ColumnSpec(label) for label in labels)
+            columns = tuple(
+                ColumnSpec(label, accessor=lambda row, index=index: _positional_cell(row, index))
+                for index, label in enumerate(labels)
+            )
         super().__init__(
             TableModel(rows),
             columns,
